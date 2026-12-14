@@ -20,23 +20,18 @@
 </head>
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="index.html">Le <b>Binôme</b></a><span class="pill" style="background:#ffffff22;color:#fff">Juges</span>
-  <nav id="nav" class="hide"><a href="#chrono" data-t="chrono">Chrono</a><a href="#saisie" data-t="saisie">Saisie</a><a href="#accueil" data-t="accueil">Accueil</a><a href="#" id="out">Déconnexion</a></nav></div></header>
+  <nav id="nav" class="hide"><a href="#chrono" data-t="chrono">Chrono</a><a href="#saisie" data-t="saisie">Saisie</a><a href="#accueil" data-t="accueil">Accueil</a><a href="#mdp" data-t="mdp">Mot de passe</a><a href="#" id="out">Déconnexion</a></nav></div></header>
 <main class="wrap" id="main"><p class="mute">Chargement…</p></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
 <script src="assets/core.js"></script>
 <script>
 {
-const { sb, $, $$, esc, fmt, num, parseTime, toast, err, strength, mKey, mTxt, heatState, metconStart, staffSession, sendLoginLink, accent } = LB;
+const { sb, $, $$, esc, fmt, num, parseTime, toast, err, strength, mKey, mTxt, heatState, metconStart, staffSession, accent, loginBox, passwordForm } = LB;
 const main = $('#main');
 let me, ev, A = [], S = {}, H = [], sel = null, tab = 'chrono', heatSel = null;
 
-function loginView(msg) {
-  main.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>Espace juges</h2><p class="mute">${msg || 'Entrez votre e-mail : vous recevez un lien de connexion, sans mot de passe.'}</p>
-  <form id="lf"><label for="le">E-mail</label><input id="le" type="email" required autocomplete="email"><div class="row" style="margin-top:12px"><button>Recevoir mon lien</button></div></form><div id="ls"></div></div>`;
-  $('#lf').onsubmit = async e => { e.preventDefault(); try { await sendLoginLink($('#le').value.trim()); $('#ls').innerHTML = '<p class="status">Lien envoyé. Ouvrez l\'e-mail sur ce téléphone et touchez le lien.</p>'; } catch (x) { toast(err(x), true); } };
-}
-
+function loginView(msg) { loginBox(main, 'Espace juges', msg); }
 async function start() {
   const st = await staffSession();
   if (!st.session) return loginView();
@@ -76,6 +71,7 @@ function render(soft) {
   $$('#nav a[data-t]').forEach(x => x.classList.toggle('on', x.dataset.t === tab));
   if (tab === 'saisie') return renderSaisie(soft);
   if (tab === 'accueil') return renderAccueil();
+  if (tab === 'mdp') return passwordForm(main);
   renderChrono();
 }
 function renderChrono() {

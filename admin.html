@@ -10,23 +10,19 @@
 </head>
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="index.html">Le <b>Binôme</b></a><span class="pill" style="background:#fff;color:#2b2420">Organisation</span>
-  <nav id="nav" class="hide"><a href="#dash">Tableau de bord</a><a href="#events">Événements</a><a href="#gyms">Salles</a><a href="#inscr">Inscriptions</a><a href="#engages">Engagés et vagues</a><a href="#benev">Bénévoles</a><a href="#annonces">Annonces</a><a href="#equipe">Équipe</a><a href="#" id="out">Déconnexion</a></nav></div></header>
+  <nav id="nav" class="hide"><a href="#dash">Tableau de bord</a><a href="#events">Événements</a><a href="#gyms">Salles</a><a href="#inscr">Inscriptions</a><a href="#engages">Engagés et vagues</a><a href="#benev">Bénévoles</a><a href="#annonces">Annonces</a><a href="#equipe">Équipe</a><a href="#mdp">Mon mot de passe</a><a href="#" id="out">Déconnexion</a></nav></div></header>
 <main class="wrap" id="main"><p class="mute">Chargement…</p></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
 <script src="assets/core.js"></script>
 <script>
 {
-const { sb, $, $$, esc, euros, num, toast, err, dateFr, staffSession, sendLoginLink, isDuo } = LB;
+const { sb, $, $$, esc, euros, num, toast, err, dateFr, staffSession, isDuo, loginBox, passwordForm } = LB;
 const main = $('#main');
 const RS = { pending: ['En attente', 'warn'], paid: ['Payée', 'ok'], validated: ['Engagé', 'ok'], refused: ['Annulée', ''], refunded: ['Remboursée', ''] };
 let me, EV = [], GY = [], cur = null;
 
-function loginView(msg) {
-  main.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>Espace organisation</h2><p class="mute">${msg || 'Entrez votre e-mail : vous recevez un lien de connexion, sans mot de passe.'}</p>
-  <form id="lf"><label for="le">E-mail</label><input id="le" type="email" required autocomplete="email"><div class="row" style="margin-top:12px"><button>Recevoir mon lien</button></div></form><div id="ls"></div></div>`;
-  $('#lf').onsubmit = async e => { e.preventDefault(); try { await sendLoginLink($('#le').value.trim()); $('#ls').innerHTML = '<p>Lien envoyé, ouvrez votre boîte mail.</p>'; } catch (x) { toast(err(x), true); } };
-}
+function loginView(msg) { loginBox(main, 'Espace organisation', msg); }
 async function start() {
   const st = await staffSession();
   if (!st.session) return loginView();
@@ -47,7 +43,7 @@ function bindSel() { $('#evSel')?.addEventListener('change', e => { cur = EV.fin
 async function route() {
   const t = location.hash.slice(1) || 'dash';
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + t));
-  try { await ({ dash, events, gyms, inscr, engages, benev, annonces, equipe }[t] || dash)(); bindSel(); } catch (x) { toast(err(x), true); }
+  try { await ({ dash, events, gyms, inscr, engages, benev, annonces, equipe, mdp: async () => passwordForm(main) }[t] || dash)(); bindSel(); } catch (x) { toast(err(x), true); }
 }
 const copyCsv = async (rows, msg) => { const c = v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; try { await navigator.clipboard.writeText(rows.map(r => r.map(c).join(';')).join('\n')); toast(msg); } catch { toast('Copie refusée', true); } };
 
