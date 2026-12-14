@@ -69,10 +69,49 @@ window.LB = (() => {
     const { data } = await sb.from('staff').select('role').eq('user_id', session.user.id).maybeSingle();
     return { session, role: data?.role || null };
   }
+  const authMsg = e => {
+    const m = (e && (e.code || e.message || '')) + '';
+    if (/rate|429|over_email/i.test(m)) return 'Trop de liens demandés : le service d\'e-mail est limité à quelques envois par heure. Connectez-vous avec votre mot de passe, ou réessayez dans une heure.';
+    if (/invalid.*credentials|invalid_grant/i.test(m)) return 'E-mail ou mot de passe incorrect.';
+    if (/weak|short|at least/i.test(m)) return 'Mot de passe trop court : 8 caractères minimum.';
+    return err(e);
+  };
   async function sendLoginLink(email) {
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } });
-    if (error) throw error;
+    if (error) throw new Error(authMsg(error));
+  }
+  // Bloc de connexion commun (lien e-mail ou mot de passe)
+  function loginBox(container, title, msg) {
+    container.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>${esc(title)}</h2>${msg ? `<p>${msg}</p>` : ''}
+    <form id="lpw"><label for="le">E-mail</label><input id="le" type="email" required autocomplete="email">
+    <label for="lp">Mot de passe</label><input id="lp" type="password" autocomplete="current-password" placeholder="Laissez vide pour recevoir un lien par e-mail">
+    <div class="row" style="margin-top:12px"><button id="lgo">Se connecter</button><button type="button" class="ghost" id="llink">Recevoir un lien par e-mail</button></div></form><div id="ls" class="mute" style="margin-top:10px"></div></div>`;
+    const email = () => $('#le').value.trim();
+    $('#lpw').onsubmit = async e => {
+      e.preventDefault();
+      if (!$('#lp').value) return $('#llink').click();
+      const { error } = await sb.auth.signInWithPassword({ email: email(), password: $('#lp').value });
+      if (error) return toast(authMsg(error), true);
+      location.reload();
+    };
+    $('#llink').onclick = async () => {
+      if (!email()) return toast('Saisissez votre e-mail.', true);
+      try { await sendLoginLink(email()); $('#ls').textContent = 'Lien envoyé. Ouvrez l\'e-mail sur cet appareil et touchez le lien. Pensez à définir un mot de passe une fois connecté.'; } catch (x) { toast(x.message, true); }
+    };
+  }
+  function passwordForm(container) {
+    container.innerHTML = `<form id="pwf" class="card" style="max-width:520px"><h2>Mon mot de passe</h2><p class="mute" style="margin-top:0">Pour vous connecter sans attendre d'e-mail. 8 caractères minimum.</p>
+    <label for="np1">Nouveau mot de passe</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="np2">Confirmer</label><input id="np2" type="password" autocomplete="new-password" minlength="8" required>
+    <div class="row" style="margin-top:12px"><button>Enregistrer</button></div></form>`;
+    $('#pwf').onsubmit = async e => {
+      e.preventDefault();
+      if ($('#np1').value !== $('#np2').value) return toast('Les deux mots de passe sont différents.', true);
+      const { error } = await sb.auth.updateUser({ password: $('#np1').value });
+      if (error) return toast(authMsg(error), true);
+      $('#pwf').reset(); toast('Mot de passe enregistré. Vous pourrez vous connecter avec.');
+    };
   }
 
-  return { sb, $, $$, esc, euros, num, fmt, parseTime, dateFr, isDuo, toast, err, strength, mKey, mTxt, board, heatState, metconStart, loadEventData, live, accent, staffSession, sendLoginLink };
+  return { sb, $, $$, esc, euros, num, fmt, parseTime, dateFr, isDuo, toast, err, strength, mKey, mTxt, board, heatState, metconStart, loadEventData, live, accent, staffSession, sendLoginLink, loginBox, passwordForm, authMsg };
 })();
