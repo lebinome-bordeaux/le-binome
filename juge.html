@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17130f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Juges · Le Binôme</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.clock{background:var(--ink);color:#fff;border-radius:20px;padding:20px;display:grid;gap:6px}
+.clock .z{font-family:Anton,sans-serif;font-size:clamp(28px,6vw,52px);color:var(--acc)}
+.clock .t{font-family:Anton,sans-serif;font-size:clamp(64px,17vw,150px);line-height:.95;font-variant-numeric:tabular-nums}
+.fin{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px;margin-top:14px}
+.fin .a{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff;display:grid;gap:6px}
+.fin .tt{font-family:Anton,sans-serif;font-size:28px;color:var(--ok)}
+.list button{width:100%;justify-content:flex-start;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="index.html">Le <b>Binôme</b></a><span class="pill" style="background:#ffffff22;color:#fff">Juges</span>
+  <nav id="nav" class="hide"><a href="#chrono" data-t="chrono">Chrono</a><a href="#saisie" data-t="saisie">Saisie</a><a href="#accueil" data-t="accueil">Accueil</a><a href="#" id="out">Déconnexion</a></nav></div></header>
+<main class="wrap" id="main"><p class="mute">Chargement…</p></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const { sb, $, $$, esc, fmt, num, parseTime, toast, err, strength, mKey, mTxt, heatState, metconStart, staffSession, sendLoginLink, accent } = LB;
+const main = $('#main');
+let me, ev, A = [], S = {}, H = [], sel = null, tab = 'chrono', heatSel = null;
+
+function loginView(msg) {
+  main.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>Espace juges</h2><p class="mute">${msg || 'Entrez votre e-mail : vous recevez un lien de connexion, sans mot de passe.'}</p>
+  <form id="lf"><label for="le">E-mail</label><input id="le" type="email" required autocomplete="email"><div class="row" style="margin-top:12px"><button>Recevoir mon lien</button></div></form><div id="ls"></div></div>`;
+  $('#lf').onsubmit = async e => { e.preventDefault(); try { await sendLoginLink($('#le').value.trim()); $('#ls').innerHTML = '<p class="status">Lien envoyé. Ouvrez l\'e-mail sur ce téléphone et touchez le lien.</p>'; } catch (x) { toast(err(x), true); } };
+}
+
+async function start() {
+  const st = await staffSession();
+  if (!st.session) return loginView();
+  me = st.session.user;
+  if (!st.role) return loginView(`Connecté avec ${esc(me.email)}, mais ce compte n'a pas encore le rôle de juge. Demandez à l'organisation de vous l'attribuer, puis rechargez la page.`);
+  $('#nav').classList.remove('hide');
+  $('#out').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+  const { data: evs } = await sb.from('events').select('*, gyms(color)').in('status', ['open', 'closed', 'live']).order('event_date');
+  if (!evs?.length) { main.innerHTML = '<div class="card"><h2>Aucun événement en cours</h2></div>'; return; }
+  const saved = localStorage.getItem('lb.judge.ev');
+  ev = evs.find(e => e.id === saved) || evs[0];
+  window._evs = evs; accent(ev.gyms?.color);
+  await reload();
+  sb.channel('j-' + ev.id).on('postgres_changes', { event: '*', schema: 'public', table: 'scores', filter: 'event_id=eq.' + ev.id }, debounce)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'heats', filter: 'event_id=eq.' + ev.id }, debounce)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'athletes', filter: 'event_id=eq.' + ev.id }, debounce).subscribe();
+  window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'chrono'; render(); });
+  tab = location.hash.slice(1) || 'chrono'; render();
+  setInterval(tick, 250);
+}
+let dt; function debounce() { clearTimeout(dt); dt = setTimeout(async () => { await reload(); render(true); }, 300); }
+async function reload() {
+  const [a, s, h] = await Promise.all([sb.from('athletes').select('*').eq('event_id', ev.id).order('bib'), sb.from('scores').select('*').eq('event_id', ev.id), sb.from('heats').select('*').eq('event_id', ev.id).order('sort')]);
+  A = a.data || []; S = {}; (s.data || []).forEach(x => S[x.athlete_id] = x); H = h.data || [];
+  if (!H.some(x => x.id === heatSel)) heatSel = H[0]?.id || null;
+}
+const evPicker = () => window._evs.length > 1 ? `<select id="evSel" style="width:auto">${window._evs.map(e => `<option value="${e.id}" ${e.id === ev.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>` : `<b>${esc(ev.name)}</b>`;
+async function saveScore(a, patch) {
+  const cur = S[a.id] || {};
+  const row = { athlete_id: a.id, event_id: ev.id, press: cur.press ?? null, squat: cur.squat ?? null, dl1: cur.dl1 ?? null, dl2: cur.dl2 ?? null, ski_m: cur.ski_m ?? null, metcon_s: cur.metcon_s ?? null, metcon_reps_left: cur.metcon_reps_left ?? null, validated: cur.validated ?? false, ...patch, judge_id: me.id, updated_at: new Date().toISOString() };
+  const { error } = await sb.from('scores').upsert(row);
+  if (error) { toast(err(error), true); return false; }
+  S[a.id] = row; return true;
+}
+
+function render(soft) {
+  $$('#nav a[data-t]').forEach(x => x.classList.toggle('on', x.dataset.t === tab));
+  if (tab === 'saisie') return renderSaisie(soft);
+  if (tab === 'accueil') return renderAccueil();
+  renderChrono();
+}
+function renderChrono() {
+  const h = H.find(x => x.id === heatSel);
+  const L = A.filter(a => a.heat_id === heatSel).sort((x, y) => (x.lane || 99) - (y.lane || 99));
+  main.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:12px">${evPicker()}<select id="hSel" style="width:auto">${H.map(x => `<option value="${x.id}" ${x.id === heatSel ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+  ${h ? `<div class="row" style="margin-bottom:12px"><button id="go" ${h.started_at ? 'disabled' : ''}>Lancer la vague</button><button class="ghost" id="m10" ${h.started_at ? '' : 'disabled'}>−10 s</button><button class="ghost" id="p10" ${h.started_at ? '' : 'disabled'}>+10 s</button><button class="ghost" id="rst" ${h.started_at ? '' : 'disabled'}>Annuler le départ</button></div>
+  <div class="clock"><div class="z" id="cz">En attente du départ</div><div class="t" id="ct">00:00</div><div id="cl"></div></div>
+  <div class="card" style="margin-top:16px"><h2>Arrivées Metcon X</h2><p class="mute" style="margin-top:0">Touchez « Arrivée » quand le binôme termine. Le temps part du début de la zone Metcon X.</p>
+  <div class="fin">${L.map(a => `<div class="a"><b>#${esc(a.bib)} ${esc(a.name)}</b><span class="mute">Ligne ${esc(a.lane || '—')} · ${esc(a.division)}</span><span class="tt">${esc(mTxt(S[a.id]))}</span>${num(S[a.id]?.metcon_s) != null ? `<button class="ghost" data-undo="${a.id}">Annuler</button>` : `<button data-fin="${a.id}" ${h.started_at ? '' : 'disabled'}>Arrivée</button>`}</div>`).join('') || '<p class="mute">Aucun binôme dans cette vague.</p>'}</div></div>` : '<div class="card"><p>Aucune vague créée pour cet événement.</p></div>'}`;
+  bindCommon();
+  $('#hSel')?.addEventListener('change', e => { heatSel = e.target.value; renderChrono(); });
+  if (!h) return;
+  const setStart = async v => { const { error } = await sb.from('heats').update({ started_at: v }).eq('id', h.id); if (error) toast(err(error), true); else { h.started_at = v; renderChrono(); } };
+  $('#go').onclick = () => setStart(new Date().toISOString());
+  $('#m10').onclick = () => setStart(new Date(new Date(h.started_at).getTime() + 10000).toISOString());
+  $('#p10').onclick = () => setStart(new Date(new Date(h.started_at).getTime() - 10000).toISOString());
+  $('#rst').onclick = () => { if ($('#rst').dataset.arm) setStart(null); else { $('#rst').dataset.arm = 1; $('#rst').textContent = 'Confirmer ?'; setTimeout(() => { if ($('#rst')) { delete $('#rst').dataset.arm; $('#rst').textContent = 'Annuler le départ'; } }, 3000); } };
+  $$('[data-fin]').forEach(b => b.onclick = async () => { const a = A.find(x => x.id === b.dataset.fin); const sec = Math.round((Date.now() - metconStart(h, ev.zones)) / 100) / 10; if (sec < 0) return toast('La zone Metcon X n\'a pas commencé.', true); if (sec > ev.zones.at(-1)[1] * 60) return toast('Temps limite dépassé : saisissez les reps manquantes.', true); if (await saveScore(a, { metcon_s: sec, metcon_reps_left: null })) { toast('#' + a.bib + ' : ' + fmt(sec)); renderChrono(); } });
+  $$('[data-undo]').forEach(b => b.onclick = async () => { const a = A.find(x => x.id === b.dataset.undo); if (await saveScore(a, { metcon_s: null })) renderChrono(); });
+  tick();
+}
+function tick() {
+  if (tab !== 'chrono' || !$('#ct')) return;
+  const h = H.find(x => x.id === heatSel), s = heatState(h, ev.zones);
+  if (!s.started) { $('#cz').textContent = 'En attente du départ'; $('#ct').textContent = '00:00'; $('#cl').textContent = h?.planned_start ? 'Départ prévu ' + h.planned_start.slice(0, 5) : ''; }
+  else if (s.done) { $('#cz').textContent = 'Vague terminée'; $('#ct').textContent = fmt(s.total); $('#cl').textContent = ''; }
+  else { $('#cz').textContent = s.zone; $('#ct').textContent = fmt(s.inZone); $('#cl').textContent = 'Reste ' + fmt(s.left) + (s.next ? ' · ensuite ' + s.next : '') + ' · écoulé ' + fmt(s.el); }
+}
+function renderSaisie(soft) {
+  if (soft && $('#sForm') && document.activeElement?.closest('#sForm')) return;
+  const q = ($('#sq')?.value || '').trim().toLowerCase();
+  const L = A.filter(a => !q || String(a.bib) === q || a.name.toLowerCase().includes(q)).slice(0, 40);
+  const a = A.find(x => x.id === sel), s = (a && S[a.id]) || {};
+  main.innerHTML = `<div class="row" style="margin-bottom:12px">${evPicker()}</div><div class="grid" style="align-items:start">
+  <div class="card"><label for="sq" style="margin-top:0">Dossard ou nom</label><input id="sq" value="${esc(q)}" autocomplete="off" inputmode="search"><div class="list" style="margin-top:10px;max-height:60vh;overflow:auto">${L.map(x => { const sc = S[x.id]; const ok = strength(sc) != null && num(sc?.ski_m) != null && mKey(sc) != null; return `<button class="${x.id === sel ? '' : 'ghost'}" data-pick="${x.id}">#${esc(x.bib)} ${esc(x.name)}${ok ? (sc.validated ? ' ✓' : ' •') : ''}</button>`; }).join('') || '<p class="mute">Aucun binôme.</p>'}</div></div>
+  <form class="card" id="sForm">${a ? `<h2>#${esc(a.bib)} ${esc(a.name)}</h2><p class="mute" style="margin-top:0">${esc(a.division)}</p>
+    <h3>Force (kg)</h3><div class="g2"><div><label for="fP">1RM shoulder to overhead</label><input id="fP" type="number" step="0.5" inputmode="decimal" value="${s.press ?? ''}"></div><div><label for="fS">2RM back squat</label><input id="fS" type="number" step="0.5" inputmode="decimal" value="${s.squat ?? ''}"></div><div><label for="fD1">3RM soulevé de terre n°1</label><input id="fD1" type="number" step="0.5" inputmode="decimal" value="${s.dl1 ?? ''}"></div><div><label for="fD2">3RM soulevé de terre n°2</label><input id="fD2" type="number" step="0.5" inputmode="decimal" value="${s.dl2 ?? ''}"></div></div>
+    <h3>Endurance</h3><label for="fK">Distance SkiErg (m)</label><input id="fK" type="number" inputmode="numeric" value="${s.ski_m ?? ''}">
+    <h3>Metcon X</h3><div class="g2"><div><label for="fT">Temps (mm:ss)</label><input id="fT" inputmode="numeric" value="${num(s.metcon_s) != null ? fmt(s.metcon_s) : ''}"></div><div><label for="fR">Si limite de temps : reps manquantes</label><input id="fR" type="number" inputmode="numeric" value="${s.metcon_reps_left ?? ''}"></div></div>
+    <label class="chk" style="margin-top:14px"><input type="checkbox" id="fOk" ${s.validated ? 'checked' : ''}> Score vérifié avec le binôme (juge en chef)</label>
+    <div class="row" style="margin-top:14px"><button>Enregistrer</button></div>` : '<p class="mute">Choisissez un binôme dans la liste.</p>'}</form></div>`;
+  bindCommon();
+  $('#sq').oninput = () => { const p = $('#sq').selectionStart; renderSaisie(); $('#sq').focus(); $('#sq').setSelectionRange(p, p); };
+  $$('[data-pick]').forEach(b => b.onclick = () => { sel = b.dataset.pick; renderSaisie(); });
+  $('#sForm').onsubmit = async e => { e.preventDefault(); if (!a) return; const t = parseTime($('#fT').value); if (Number.isNaN(t)) return toast('Temps illisible, écrivez par exemple 18:42', true);
+    const v = id => num($(id).value);
+    if (await saveScore(a, { press: v('#fP'), squat: v('#fS'), dl1: v('#fD1'), dl2: v('#fD2'), ski_m: v('#fK'), metcon_s: t, metcon_reps_left: t != null ? null : v('#fR'), validated: $('#fOk').checked })) { toast('Scores de #' + a.bib + ' enregistrés'); renderSaisie(); } };
+}
+function renderAccueil() {
+  const q = ($('#aq')?.value || '').trim().toLowerCase();
+  const L = A.filter(a => !q || String(a.bib) === q || a.name.toLowerCase().includes(q));
+  const hn = id => H.find(h => h.id === id)?.name || '—';
+  main.innerHTML = `<div class="row" style="margin-bottom:12px">${evPicker()}<span class="pill">${A.filter(a => a.checked_in).length} / ${A.length} présents</span></div>
+  <div class="card"><label for="aq" style="margin-top:0">Dossard ou nom</label><input id="aq" value="${esc(q)}" autocomplete="off"><div class="scroll" style="margin-top:10px"><table class="stack"><tbody>${L.map(a => `<tr><td><b>#${esc(a.bib)}</b> ${esc(a.name)}<br><span class="mute">${esc(hn(a.heat_id))} · ligne ${esc(a.lane || '—')}</span></td><td class="n"><button class="${a.checked_in ? 'ghost' : ''}" data-in="${a.id}">${a.checked_in ? 'Présent ✓' : 'Présent'}</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  bindCommon();
+  $('#aq').oninput = () => { const p = $('#aq').selectionStart; renderAccueil(); $('#aq').focus(); $('#aq').setSelectionRange(p, p); };
+  $$('[data-in]').forEach(b => b.onclick = async () => { const a = A.find(x => x.id === b.dataset.in); const { error } = await sb.from('athletes').update({ checked_in: !a.checked_in }).eq('id', a.id); if (error) return toast(err(error), true); a.checked_in = !a.checked_in; renderAccueil(); });
+}
+function bindCommon() { $('#evSel')?.addEventListener('change', e => { localStorage.setItem('lb.judge.ev', e.target.value); location.reload(); }); }
+start();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Binôme · compétitions hybrides en salle</title>
+<meta name="description" content="Inscriptions, bénévolat et résultats en direct des compétitions hybrides Le Binôme.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.evcard{display:block;text-decoration:none;color:inherit}.evcard .card{height:100%;transition:transform .15s}.evcard:hover .card{transform:translateY(-3px)}
+.evcard h2{font-size:28px}
+.cap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:14px 0}
+.cap div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.price{font-family:Anton,sans-serif;font-size:44px;line-height:1}
+.status{border-left:5px solid var(--acc);padding:14px 16px;background:#fff;border-radius:0 14px 14px 0;margin:10px 0}
+.res td b{font-size:17px}
+.volbox{background:#fff;border:2px dashed var(--acc);border-radius:16px;padding:14px 16px;margin-top:16px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="#/">Le <b>Binôme</b></a>
+  <nav><a href="#/">Événements</a><a href="juge.html">Espace juges</a><a href="admin.html">Organisation</a></nav>
+</div></header>
+<div id="app"><main class="wrap"><p class="mute">Chargement…</p></main></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const { sb, $, $$, esc, euros, num, fmt, dateFr, isDuo, toast, err, board, mTxt, loadEventData, live, accent } = LB;
+const app = $('#app');
+const ST = { open: ['Inscriptions ouvertes', 'ok'], closed: ['Complet / inscriptions fermées', 'warn'], live: ['En cours', 'acc'], done: ['Terminé', ''] };
+const RS = { pending: 'En attente de paiement', paid: 'Payée', validated: 'Validée, vous êtes engagés', refused: 'Annulée', refunded: 'Remboursée' };
+let stopLive = null;
+
+async function route() {
+  if (stopLive) { stopLive(); stopLive = null; }
+  document.documentElement.style.removeProperty('--acc');
+  const [, page, arg] = location.hash.split('/');
+  try {
+    if (page === 'e') await eventPage(decodeURIComponent(arg || ''));
+    else if (page === 'ok') await statusPage(arg);
+    else if (page === 'r') await resultsPage(decodeURIComponent(arg || ''));
+    else await homePage();
+  } catch (e) { app.innerHTML = `<main class="wrap"><div class="card"><h2>Oups</h2><p>${esc(err(e))}</p><a href="#/">Retour aux événements</a></div></main>`; }
+  scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+
+async function getEvent(slug) {
+  const { data, error } = await sb.from('events').select('*, gyms(name,city,color,share_mode,share_value)').eq('slug', slug).maybeSingle();
+  if (error) throw error; if (!data) throw new Error('Événement introuvable.');
+  accent(data.gyms?.color); return data;
+}
+
+// ---------- Accueil ----------
+async function homePage() {
+  const { data, error } = await sb.from('events').select('id,slug,name,event_date,status,format,price_duo_cents,gyms(name,city,color)').neq('status', 'draft').order('event_date');
+  if (error) throw error;
+  app.innerHTML = `<section class="hero"><div class="wrap"><h1>Compétitions hybrides en binôme</h1><p class="meta">Force, endurance et metcon, dans votre salle. Inscrivez-vous, devenez bénévole, suivez les résultats en direct.</p></div></section>
+  <main class="wrap"><div class="grid">${(data || []).map(e => `<a class="evcard" href="#/e/${encodeURIComponent(e.slug)}"><div class="card" style="border-top:6px solid ${/^#[0-9a-f]{6}$/i.test(e.gyms?.color || '') ? e.gyms.color : 'var(--acc)'}">
+    <span class="pill ${ST[e.status]?.[1] || ''}">${esc(ST[e.status]?.[0] || e.status)}</span><h2 style="margin-top:10px">${esc(e.name)}</h2>
+    <p style="margin:0">${esc(dateFr(e.event_date))}</p><p class="mute" style="margin:4px 0 0">${esc(e.gyms?.name || '')}${e.gyms?.city ? ' · ' + esc(e.gyms.city) : ''} · ${esc(e.format)} · ${euros(e.price_duo_cents)} le binôme</p></div></a>`).join('') || '<p class="mute">Aucun événement ouvert pour le moment. Revenez bientôt !</p>'}</div></main>`;
+}
+
+// ---------- Page événement ----------
+async function eventPage(slug) {
+  const ev = await getEvent(slug);
+  const { data: taken } = await sb.rpc('places_taken', { p_event: ev.id });
+  const tk = d => (taken || []).find(t => t.division === d)?.taken || 0;
+  const open = ev.status === 'open';
+  const opts = a => a.map(x => `<option>${esc(x)}</option>`).join('');
+  app.innerHTML = `<section class="hero"><div class="wrap"><span class="pill" style="background:#ffffff2e;color:#fff">${esc(ST[ev.status]?.[0] || '')}</span><h1 style="margin-top:12px">${esc(ev.name)}</h1>
+    <p class="meta">${esc(dateFr(ev.event_date))} · ${esc(ev.gyms?.name || '')}${ev.gyms?.city ? ', ' + esc(ev.gyms.city) : ''}</p>
+    <p class="row" style="margin-top:16px"><a class="btn" style="background:#fff;color:var(--ink);border-color:#fff" href="#/r/${encodeURIComponent(ev.slug)}">Résultats en direct</a><a class="btn ghost" style="color:#fff;border-color:#fff" href="ecran.html?e=${encodeURIComponent(ev.slug)}" target="_blank">Écran géant</a></p></div></section>
+  <main class="wrap">
+    <div class="grid" style="align-items:start">
+      <div class="card"><h2>L'événement</h2><p style="white-space:pre-line;margin-top:0">${esc(ev.description || 'Format ' + ev.format + ' : force, endurance et Metcon X, en binôme.')}</p>
+        <p class="price">${euros(ev.price_duo_cents)} <span class="mute" style="font-family:Inter;font-size:16px">par binôme</span></p>
+        ${ev.volunteer_discount_cents ? `<p><b>−${euros(ev.volunteer_discount_cents)}</b> si votre binôme amène un bénévole pour la journée.</p>` : ''}
+        <h3>Places restantes</h3><div class="cap">${ev.divisions.map(d => { const n = tk(d), c = ev.capacity_per_division; return `<div><b>${esc(d)}</b><br><span class="mute">${n >= c ? 'Complet' : (c - n) + ' place(s)'}</span><div class="bar"><i style="width:${Math.min(100, n / c * 100)}%"></i></div></div>`; }).join('')}</div>
+        <h3>Déroulé d'une vague</h3><p class="mute" style="margin:0">${ev.zones.map(z => esc(z[0]) + ' ' + z[1] + ' min').join(' · ')}</p>
+      </div>
+      <div class="card">
+        <div class="tabs"><button id="tA">Inscrire mon binôme</button><button class="ghost" id="tV">Devenir bénévole</button></div>
+        <form id="fA" ${open ? '' : 'class="hide"'}>
+          <div class="g2">
+            <div><label for="fFirst">Votre prénom</label><input id="fFirst" required autocomplete="given-name"></div>
+            <div><label for="fLast">Votre nom</label><input id="fLast" required autocomplete="family-name"></div>
+            <div><label for="fMail">E-mail</label><input id="fMail" type="email" required autocomplete="email"></div>
+            <div><label for="fTel">Téléphone</label><input id="fTel" type="tel" autocomplete="tel"></div>
+            <div><label for="fDiv">Catégorie</label><select id="fDiv">${opts(ev.divisions)}</select></div>
+            <div><label for="fClub">Salle / club</label><input id="fClub"></div>
+            <div><label for="pFirst">Prénom du binôme</label><input id="pFirst" required></div>
+            <div><label for="pLast">Nom du binôme</label><input id="pLast"></div>
+            <div><label for="pMail">E-mail du binôme</label><input id="pMail" type="email"></div>
+            <div><label for="fPromo">Code promo</label><input id="fPromo" autocomplete="off"></div>
+          </div>
+          ${ev.volunteer_discount_cents ? `<div class="volbox"><b>Vous amenez un bénévole ? −${euros(ev.volunteer_discount_cents)}</b><p class="mute" style="margin:4px 0 0">Un proche qui donne un coup de main le jour J (accueil, ravitaillement, montage). Il recevra les infos de l'organisation.</p>
+            <div class="g2"><div><label for="vbFirst">Prénom du bénévole</label><input id="vbFirst"></div><div><label for="vbLast">Nom</label><input id="vbLast"></div><div><label for="vbMail">E-mail</label><input id="vbMail" type="email"></div><div><label for="vbTel">Téléphone</label><input id="vbTel" type="tel"></div></div></div>` : ''}
+          <label class="chk" style="margin-top:16px"><input type="checkbox" id="fWaiver" required> Nous avons lu le règlement et les standards de mouvement, et acceptons la décharge de responsabilité de l'organisateur.</label>
+          <label class="chk"><input type="checkbox" id="fHealth" required> Nous certifions être aptes à la pratique sportive intensive.</label>
+          <label class="chk"><input type="checkbox" id="fImg"> Nous acceptons d'être photographiés et filmés pendant l'événement.</label>
+          <div class="row" style="margin-top:16px"><button type="submit" id="fGo">Valider l'inscription</button><b id="fTotal"></b></div>
+          <p class="mute">${ev.payment_mode === 'stripe' ? 'Paiement sécurisé par carte à l\'étape suivante.' : 'Les modalités de paiement s\'affichent après l\'inscription.'}</p>
+        </form>
+        ${open ? '' : '<p id="closedMsg"><b>Les inscriptions athlètes ne sont pas ouvertes.</b></p>'}
+        <form id="fV" class="hide">
+          <p class="mute" style="margin-top:0">Juges, accueil, montage, ravitaillement : sans bénévoles, pas de compétition. Repas offert.</p>
+          <div class="g2">
+            <div><label for="vFirst">Prénom</label><input id="vFirst" required></div><div><label for="vLast">Nom</label><input id="vLast" required></div>
+            <div><label for="vMail">E-mail</label><input id="vMail" type="email" required></div><div><label for="vTel">Téléphone</label><input id="vTel" type="tel"></div>
+          </div>
+          <label>Missions souhaitées</label><div class="row">${ev.volunteer_roles.map(r => `<label class="chk" style="margin:0 10px 4px 0"><input type="checkbox" name="vr" value="${esc(r)}"> ${esc(r)}</label>`).join('')}</div>
+          <label>Disponibilités</label><div class="row">${ev.volunteer_slots.map(r => `<label class="chk" style="margin:0 10px 4px 0"><input type="checkbox" name="vs" value="${esc(r)}"> ${esc(r)}</label>`).join('')}</div>
+          <label class="chk" style="margin-top:12px"><input type="checkbox" id="vJudge"> J'ai déjà jugé une compétition (ou je suis coach)</label>
+          <div class="row" style="margin-top:16px"><button type="submit">Je m'inscris comme bénévole</button></div>
+          <div id="vDone"></div>
+        </form>
+      </div>
+    </div>
+  </main>`;
+
+  const tab = a => { $('#tA').className = a ? '' : 'ghost'; $('#tV').className = a ? 'ghost' : ''; $('#fA').classList.toggle('hide', !a || !open); $('#closedMsg')?.classList.toggle('hide', !a); $('#fV').classList.toggle('hide', a); };
+  $('#tA').onclick = () => tab(true); $('#tV').onclick = () => tab(false);
+  const promoOff = () => { const c = $('#fPromo').value.trim().toUpperCase(); if (!c) return 0; const p = (ev.promo_codes || []).find(x => String(x.code).toUpperCase() === c); return p ? p.off_cents : null; };
+  const total = () => { const div = $('#fDiv').value; let a = isDuo(div) ? ev.price_duo_cents : ev.price_solo_cents; const p = promoOff(); if (p) a -= p; if ($('#vbFirst')?.value.trim() && $('#vbMail')?.value.includes('@')) a -= ev.volunteer_discount_cents; $('#fTotal').textContent = 'Total : ' + euros(Math.max(0, a)) + (p === null ? ' · code promo inconnu' : ''); };
+  $('#fA').addEventListener('input', total); total();
+
+  $('#fA').onsubmit = async e => {
+    e.preventDefault(); const b = $('#fGo'); b.disabled = true;
+    const v = id => $(id)?.value.trim() || '';
+    const payload = { event_id: ev.id, division: v('#fDiv'), first_name: v('#fFirst'), last_name: v('#fLast'), email: v('#fMail'), phone: v('#fTel'), club: v('#fClub'),
+      partner_first_name: v('#pFirst'), partner_last_name: v('#pLast'), partner_email: v('#pMail'), promo_code: v('#fPromo'),
+      volunteer_first_name: v('#vbFirst'), volunteer_last_name: v('#vbLast'), volunteer_email: v('#vbMail'), volunteer_phone: v('#vbTel'),
+      waiver: $('#fWaiver').checked && $('#fHealth').checked, image_consent: $('#fImg').checked };
+    try {
+      if (ev.payment_mode === 'stripe') {
+        const { data, error } = await sb.functions.invoke('create-checkout', { body: payload });
+        if (error) throw new Error((await error.context?.json?.())?.error || error.message);
+        location.href = data.url; return;
+      }
+      const { data, error } = await sb.rpc('register_team', { p: payload });
+      if (error) throw error;
+      location.hash = '#/ok/' + data[0].id;
+    } catch (x) { toast(err(x), true); b.disabled = false; }
+  };
+  $('#fV').onsubmit = async e => {
+    e.preventDefault();
+    const roles = $$('input[name=vr]:checked').map(i => i.value), slots = $$('input[name=vs]:checked').map(i => i.value);
+    if (!slots.length) return toast('Cochez au moins une disponibilité.', true);
+    const { error } = await sb.from('volunteers').insert({ event_id: ev.id, first_name: $('#vFirst').value.trim(), last_name: $('#vLast').value.trim(), email: $('#vMail').value.trim().toLowerCase(), phone: $('#vTel').value.trim() || null, roles, slots, experienced_judge: $('#vJudge').checked });
+    if (error) return toast(err(error), true);
+    $('#fV').reset(); $('#vDone').innerHTML = '<p class="status"><b>Merci !</b> Votre inscription bénévole est enregistrée. L\'organisation vous contactera pour votre mission.</p>';
+  };
+}
+
+// ---------- Suivi d'inscription ----------
+async function statusPage(id) {
+  const { data, error } = await sb.rpc('registration_status', { p_id: id });
+  if (error) throw error; const r = data?.[0]; if (!r) throw new Error('Inscription introuvable.');
+  const link = location.href;
+  app.innerHTML = `<main class="wrap" style="max-width:760px"><div class="card"><p class="mute" style="margin:0">${esc(r.event_name)}</p><h1 style="font-size:44px;margin:6px 0 10px">Merci ${esc(r.first_name)}${r.partner_first_name ? ' et ' + esc(r.partner_first_name) : ''} !</h1>
+    <div class="status"><b>${esc(RS[r.status] || r.status)}</b><br>${esc(r.division)} · ${euros(r.amount_cents)}${r.volunteer_first_name ? ' · bénévole : ' + esc(r.volunteer_first_name) : ''}</div>
+    ${r.bib ? `<div class="kpis" style="margin:14px 0"><div><span class="mute">Dossard</span><b>${esc(r.bib)}</b></div><div><span class="mute">Vague</span><b>${esc(r.heat || 'à venir')}</b></div><div><span class="mute">Départ</span><b>${r.planned_start ? esc(r.planned_start.slice(0, 5).replace(':', ' h ')) : '—'}</b></div><div><span class="mute">Ligne</span><b>${esc(r.lane || '—')}</b></div></div>` : ''}
+    ${r.status === 'pending' && r.payment_mode === 'manual' ? `<h3>Pour régler votre inscription</h3><p style="white-space:pre-line">${esc(r.payment_info || 'L\'organisation vous contacte par e-mail pour le paiement.')}</p>` : ''}
+    <h3>Gardez ce lien</h3><p class="mute" style="margin:0">Il vous permet de revenir voir votre statut, votre vague et votre ligne.</p>
+    <div class="row" style="margin-top:8px"><input readonly value="${esc(link)}" id="lnk" style="flex:1 1 260px"><button class="ghost" id="cp">Copier</button></div>
+    <p style="margin-top:18px"><a href="#/r/${encodeURIComponent(r.event_slug)}">Voir les résultats en direct</a></p></div></main>`;
+  $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Lien copié'); } catch { $('#lnk').select(); } };
+}
+
+// ---------- Résultats en direct ----------
+async function resultsPage(slug) {
+  const ev = await getEvent(slug);
+  let D = await loadEventData(ev.id), cur = null;
+  const draw = () => {
+    const used = ev.divisions.filter(d => D.athletes.some(a => a.division === d));
+    if (!used.includes(cur)) cur = used[0];
+    const rows = cur ? board(D.athletes, D.scores, cur) : [];
+    app.innerHTML = `<section class="hero" style="padding:24px 0"><div class="wrap"><h1 style="font-size:44px">${esc(ev.name)}</h1><p class="meta">Résultats en direct · ${esc(dateFr(ev.event_date))}</p></div></section>
+    <main class="wrap">${D.news[0] ? `<p class="status">📣 ${esc(D.news[0].body)}</p>` : ''}
+      <div class="tabs">${used.map(d => `<button class="${d === cur ? '' : 'ghost'}" data-d="${esc(d)}">${esc(d)}</button>`).join('') || '<p class="mute">Les engagés apparaîtront ici.</p>'}</div>
+      ${cur ? `<div class="card scroll" style="padding:6px 12px"><table class="res"><thead><tr><th class="n">Rang</th><th>Binôme</th><th class="n">Force</th><th class="n">Endurance</th><th class="n">Metcon X</th><th class="n">Points</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td class="n"><b>${r.any ? r.rank : '—'}</b></td><td><b>${esc(r.a.name)}</b> <span class="mute">#${esc(r.a.bib)}</span>${r.any && !r.s?.validated ? ' <span class="pill warn">provisoire</span>' : ''}</td><td class="n">${r.str != null ? r.str + ' kg' : '—'}</td><td class="n">${r.ski != null ? r.ski + ' m' : '—'}</td><td class="n">${esc(mTxt(r.s))}</td><td class="n"><b>${r.any ? r.pts : '—'}</b></td></tr>`).join('')}</tbody></table></div>
+      <p class="mute">Chaque épreuve rapporte des points selon la place (1er = 1 point). Le total le plus faible gagne ; égalité départagée au Metcon X.</p>` : ''}</main>`;
+    $$('[data-d]').forEach(b => b.onclick = () => { cur = b.dataset.d; draw(); });
+  };
+  draw();
+  let t; stopLive = live(ev.id, () => { clearTimeout(t); t = setTimeout(async () => { D = await loadEventData(ev.id); draw(); }, 400); });
+}
+
+route();
+}
+</script>
+</body>
+</html>

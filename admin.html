@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organisation · Le Binôme</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+<style>.top{background:#2b2420}.sel{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="index.html">Le <b>Binôme</b></a><span class="pill" style="background:#fff;color:#2b2420">Organisation</span>
+  <nav id="nav" class="hide"><a href="#dash">Tableau de bord</a><a href="#events">Événements</a><a href="#gyms">Salles</a><a href="#inscr">Inscriptions</a><a href="#engages">Engagés et vagues</a><a href="#benev">Bénévoles</a><a href="#annonces">Annonces</a><a href="#equipe">Équipe</a><a href="#" id="out">Déconnexion</a></nav></div></header>
+<main class="wrap" id="main"><p class="mute">Chargement…</p></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const { sb, $, $$, esc, euros, num, toast, err, dateFr, staffSession, sendLoginLink, isDuo } = LB;
+const main = $('#main');
+const RS = { pending: ['En attente', 'warn'], paid: ['Payée', 'ok'], validated: ['Engagé', 'ok'], refused: ['Annulée', ''], refunded: ['Remboursée', ''] };
+let me, EV = [], GY = [], cur = null;
+
+function loginView(msg) {
+  main.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>Espace organisation</h2><p class="mute">${msg || 'Entrez votre e-mail : vous recevez un lien de connexion, sans mot de passe.'}</p>
+  <form id="lf"><label for="le">E-mail</label><input id="le" type="email" required autocomplete="email"><div class="row" style="margin-top:12px"><button>Recevoir mon lien</button></div></form><div id="ls"></div></div>`;
+  $('#lf').onsubmit = async e => { e.preventDefault(); try { await sendLoginLink($('#le').value.trim()); $('#ls').innerHTML = '<p>Lien envoyé, ouvrez votre boîte mail.</p>'; } catch (x) { toast(err(x), true); } };
+}
+async function start() {
+  const st = await staffSession();
+  if (!st.session) return loginView();
+  me = st.session.user;
+  if (st.role !== 'admin') return loginView(`Connecté avec ${esc(me.email)}, mais ce compte n'est pas administrateur.`);
+  $('#nav').classList.remove('hide');
+  $('#out').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+  await loadBase();
+  window.addEventListener('hashchange', route); route();
+}
+async function loadBase() {
+  const [e, g] = await Promise.all([sb.from('events').select('*, gyms(*)').order('event_date', { ascending: false }), sb.from('gyms').select('*').order('name')]);
+  EV = e.data || []; GY = g.data || [];
+  cur = EV.find(x => x.id === (cur?.id || localStorage.getItem('lb.admin.ev'))) || EV[0] || null;
+}
+const evSel = () => EV.length ? `<div class="sel"><b>Événement</b><select id="evSel" style="width:auto">${EV.map(e => `<option value="${e.id}" ${e.id === cur?.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>` : '<p class="mute">Créez d\'abord un événement.</p>';
+function bindSel() { $('#evSel')?.addEventListener('change', e => { cur = EV.find(x => x.id === e.target.value); localStorage.setItem('lb.admin.ev', cur.id); route(); }); }
+async function route() {
+  const t = location.hash.slice(1) || 'dash';
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + t));
+  try { await ({ dash, events, gyms, inscr, engages, benev, annonces, equipe }[t] || dash)(); bindSel(); } catch (x) { toast(err(x), true); }
+}
+const copyCsv = async (rows, msg) => { const c = v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; try { await navigator.clipboard.writeText(rows.map(r => r.map(c).join(';')).join('\n')); toast(msg); } catch { toast('Copie refusée', true); } };
+
+// ---------- Tableau de bord ----------
+async function dash() {
+  if (!cur) { main.innerHTML = evSel() + '<a class="btn" href="#events">Créer un événement</a>'; return; }
+  const [r, v, a] = await Promise.all([sb.from('registrations').select('status,amount_cents,division').eq('event_id', cur.id), sb.from('volunteers').select('mission').eq('event_id', cur.id), sb.from('athletes').select('heat_id,checked_in').eq('event_id', cur.id)]);
+  const R = r.data || [], V = v.data || [], A = a.data || [];
+  const cash = R.filter(x => ['paid', 'validated'].includes(x.status)).reduce((s, x) => s + x.amount_cents, 0);
+  const pend = R.filter(x => x.status === 'pending').reduce((s, x) => s + x.amount_cents, 0);
+  const g = cur.gyms; const result = cash - (cur.expenses_cents || 0);
+  const share = !g ? null : g.share_mode === 'percent' ? Math.max(0, Math.round(result * g.share_value / 100)) : Math.round(A.length * 2 * g.share_value * 100);
+  const taken = d => R.filter(x => x.division === d && x.status !== 'refused' && x.status !== 'refunded').length;
+  main.innerHTML = evSel() + `<h1 style="font-size:40px;margin-bottom:6px">${esc(cur.name)}</h1><p class="mute" style="margin-top:0">${esc(dateFr(cur.event_date))} · ${esc(g?.name || 'salle non définie')} · statut : <b>${esc(cur.status)}</b> · <a href="index.html#/e/${encodeURIComponent(cur.slug)}" target="_blank">page publique</a> · <a href="ecran.html?e=${encodeURIComponent(cur.slug)}" target="_blank">écran géant</a></p>
+  <div class="kpis"><div><span class="mute">Binômes engagés</span><b>${A.length}</b></div><div><span class="mute">Inscriptions en attente</span><b>${R.filter(x => x.status === 'pending').length}</b></div><div><span class="mute">Encaissé</span><b>${euros(cash)}</b></div><div><span class="mute">À encaisser</span><b>${euros(pend)}</b></div><div><span class="mute">Bénévoles</span><b>${V.length} / ${cur.volunteers_needed}</b></div><div><span class="mute">Présents</span><b>${A.filter(x => x.checked_in).length} / ${A.length}</b></div></div>
+  <div class="grid" style="margin-top:16px;align-items:start">
+    <div class="card"><h2>Remplissage</h2>${cur.divisions.map(d => `<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><b>${esc(d)}</b><span class="mute">${taken(d)} / ${cur.capacity_per_division}</span></div><div class="bar"><i style="width:${Math.min(100, taken(d) / cur.capacity_per_division * 100)}%"></i></div></div>`).join('')}</div>
+    <div class="card"><h2>Part de la salle</h2>${g ? `<p style="margin-top:0">${esc(g.name)} : ${g.share_mode === 'percent' ? g.share_value + ' % du résultat' : euros(g.share_value * 100) + ' par athlète'}</p>
+      <table><tr><td>Encaissé</td><td class="n">${euros(cash)}</td></tr><tr><td>Dépenses saisies</td><td class="n">− ${euros(cur.expenses_cents || 0)}</td></tr><tr><td><b>Résultat</b></td><td class="n"><b>${euros(result)}</b></td></tr><tr><td><b>Part salle</b></td><td class="n"><b>${euros(share)}</b></td></tr></table>
+      <p class="mute">Dépenses à mettre à jour dans la fiche de l'événement.</p>` : '<p>Associez une salle à l\'événement.</p>'}</div>
+    <div class="card"><h2>À faire</h2>${[[R.filter(x => x.status === 'pending').length, 'inscription(s) à encaisser', '#inscr'], [A.filter(x => !x.heat_id).length, 'binôme(s) sans vague', '#engages'], [Math.max(0, cur.volunteers_needed - V.length), 'bénévole(s) manquant(s)', '#benev'], [V.filter(x => !x.mission).length, 'bénévole(s) sans mission', '#benev']].filter(x => x[0]).map(([n, t, h]) => `<p style="margin:0 0 8px"><a href="${h}"><b>${n}</b> ${t}</a></p>`).join('') || '<p>Rien en attente.</p>'}</div>
+  </div>`;
+}
+
+// ---------- Événements ----------
+async function events() {
+  const e = cur || {};
+  const gOpts = GY.map(g => `<option value="${g.id}" ${g.id === e.gym_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
+  main.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:12px">${evSel()}<button class="ghost" id="newEv">Nouvel événement</button></div>
+  <form class="card" id="ef"><h2 id="efT">${cur ? 'Modifier l\'événement' : 'Nouvel événement'}</h2>
+  <div class="g2">
+    <div><label for="eName">Nom</label><input id="eName" required value="${esc(e.name || '')}" placeholder="ATHX MLX Training"></div>
+    <div><label for="eSlug">Adresse (sans espace)</label><input id="eSlug" required pattern="[a-z0-9-]+" value="${esc(e.slug || '')}" placeholder="athx-mlx-2027"></div>
+    <div><label for="eDate">Date</label><input id="eDate" type="date" value="${esc(e.event_date || '')}"></div>
+    <div><label for="eGym">Salle</label><select id="eGym"><option value="">—</option>${gOpts}</select></div>
+    <div><label for="eStatus">Statut</label><select id="eStatus">${[['draft', 'Brouillon (invisible)'], ['open', 'Inscriptions ouvertes'], ['closed', 'Inscriptions fermées'], ['live', 'En cours (jour J)'], ['done', 'Terminé']].map(([v, t]) => `<option value="${v}" ${e.status === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div><label for="eFormat">Format</label><input id="eFormat" value="${esc(e.format || 'ATHX')}"></div>
+    <div><label for="eDuo">Prix binôme (€)</label><input id="eDuo" type="number" min="0" step="1" value="${(e.price_duo_cents ?? 7000) / 100}"></div>
+    <div><label for="eSolo">Prix individuel (€)</label><input id="eSolo" type="number" min="0" step="1" value="${(e.price_solo_cents ?? 0) / 100}"></div>
+    <div><label for="eCap">Places par catégorie</label><input id="eCap" type="number" min="1" value="${e.capacity_per_division ?? 16}"></div>
+    <div><label for="eLanes">Lignes par vague</label><input id="eLanes" type="number" min="1" value="${e.lanes ?? 8}"></div>
+    <div><label for="eVols">Bénévoles nécessaires</label><input id="eVols" type="number" min="0" value="${e.volunteers_needed ?? 18}"></div>
+    <div><label for="eVd">Remise si bénévole amené (€)</label><input id="eVd" type="number" min="0" step="1" value="${(e.volunteer_discount_cents ?? 1000) / 100}"></div>
+    <div><label for="eExp">Dépenses prévues (€)</label><input id="eExp" type="number" min="0" step="1" value="${(e.expenses_cents ?? 0) / 100}"></div>
+    <div><label for="ePay">Paiement</label><select id="ePay"><option value="manual" ${e.payment_mode !== 'stripe' ? 'selected' : ''}>Manuel (virement, sur place…)</option><option value="stripe" ${e.payment_mode === 'stripe' ? 'selected' : ''}>Carte bancaire (Stripe)</option></select></div>
+  </div>
+  <label for="ePayInfo">Instructions de paiement (mode manuel)</label><textarea id="ePayInfo" rows="2" placeholder="Virement sur l'IBAN … avec le nom du binôme en libellé">${esc(e.payment_info || '')}</textarea>
+  <label for="eDesc">Présentation (page publique)</label><textarea id="eDesc" rows="4">${esc(e.description || '')}</textarea>
+  <div class="g2"><div><label for="eDivs">Catégories (une par ligne)</label><textarea id="eDivs" rows="5">${esc((e.divisions || ['Binôme Homme', 'Binôme Femme', 'Binôme Mixte']).join('\n'))}</textarea></div>
+  <div><label for="eZones">Zones (« nom ; minutes », dernière = Metcon X)</label><textarea id="eZones" rows="5">${esc((e.zones || [['Échauffement', 30], ['Force', 20], ['Ravitaillement', 10], ['Endurance', 24], ['Récupération', 30], ['Metcon X', 25]]).map(z => z[0] + ' ; ' + z[1]).join('\n'))}</textarea></div>
+  <div><label for="eRoles">Missions bénévoles (une par ligne)</label><textarea id="eRoles" rows="5">${esc((e.volunteer_roles || ['Juge', 'Accueil / check-in', 'Montage / démontage', 'Ravitaillement', 'Chrono / saisie', 'Photo / vidéo']).join('\n'))}</textarea></div>
+  <div><label for="eSlots">Créneaux bénévoles (un par ligne)</label><textarea id="eSlots" rows="5">${esc((e.volunteer_slots || ['Montage la veille', 'Matin', 'Après-midi', 'Démontage']).join('\n'))}</textarea></div>
+  <div><label for="ePromo">Codes promo (« CODE ; remise € »)</label><textarea id="ePromo" rows="5">${esc((e.promo_codes || []).map(p => p.code + ' ; ' + p.off_cents / 100).join('\n'))}</textarea></div></div>
+  <div class="row" style="margin-top:14px"><button>Enregistrer</button></div></form>`;
+  $('#newEv').onclick = () => { cur = null; events(); };
+  $('#ef').onsubmit = async ev => {
+    ev.preventDefault();
+    const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+    const zones = lines('#eZones').map(l => l.split(';').map(x => x.trim())).filter(z => z[0] && +z[1] > 0).map(z => [z[0], +z[1]]);
+    const promo = lines('#ePromo').map(l => l.split(';').map(x => x.trim())).filter(p => p[0] && +p[1] > 0).map(p => ({ code: p[0].toUpperCase(), off_cents: Math.round(+p[1] * 100) }));
+    const c = id => Math.round(num($(id).value) * 100 || 0);
+    const row = { name: $('#eName').value.trim(), slug: $('#eSlug').value.trim().toLowerCase(), event_date: $('#eDate').value || null, gym_id: $('#eGym').value || null, status: $('#eStatus').value, format: $('#eFormat').value.trim() || 'ATHX',
+      price_duo_cents: c('#eDuo'), price_solo_cents: c('#eSolo'), capacity_per_division: +$('#eCap').value || 16, lanes: +$('#eLanes').value || 8, volunteers_needed: +$('#eVols').value || 0, volunteer_discount_cents: c('#eVd'), expenses_cents: c('#eExp'),
+      payment_mode: $('#ePay').value, payment_info: $('#ePayInfo').value.trim() || null, description: $('#eDesc').value.trim() || null,
+      divisions: lines('#eDivs'), zones, volunteer_roles: lines('#eRoles'), volunteer_slots: lines('#eSlots'), promo_codes: promo };
+    if (!row.divisions.length || !zones.length) return toast('Il faut au moins une catégorie et une zone.', true);
+    const q = cur ? sb.from('events').update(row).eq('id', cur.id).select().single() : sb.from('events').insert(row).select().single();
+    const { data, error } = await q; if (error) return toast(err(error), true);
+    toast('Événement enregistré'); cur = data; localStorage.setItem('lb.admin.ev', data.id); await loadBase(); events();
+  };
+}
+
+// ---------- Salles ----------
+async function gyms() {
+  main.innerHTML = `<div class="grid" style="align-items:start"><form class="card" id="gf"><h2>Ajouter une salle</h2><input type="hidden" id="gId">
+  <label for="gName">Nom</label><input id="gName" required><label for="gCity">Ville</label><input id="gCity">
+  <div class="g2"><div><label for="gColor">Couleur (écran géant)</label><input id="gColor" type="color" value="#c87472" style="padding:4px"></div>
+  <div><label for="gMode">Part de la salle</label><select id="gMode"><option value="percent">% du résultat</option><option value="per_athlete">€ par athlète</option></select></div>
+  <div><label for="gVal">Valeur</label><input id="gVal" type="number" min="0" step="0.5" value="40"></div></div>
+  <div class="row" style="margin-top:14px"><button>Enregistrer</button><button type="button" class="ghost" id="gReset">Nouvelle</button></div></form>
+  <div class="card"><h2>Salles partenaires</h2><table class="stack"><tbody>${GY.map(g => `<tr><td><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:${/^#[0-9a-f]{6}$/i.test(g.color) ? g.color : '#999'}"></span> <b>${esc(g.name)}</b> <span class="mute">${esc(g.city || '')}</span></td><td>${g.share_mode === 'percent' ? g.share_value + ' %' : euros(g.share_value * 100) + ' / athlète'}</td><td class="n"><button class="ghost" data-g="${g.id}">Modifier</button></td></tr>`).join('') || '<tr><td class="mute">Aucune salle.</td></tr>'}</tbody></table></div></div>`;
+  $$('[data-g]').forEach(b => b.onclick = () => { const g = GY.find(x => x.id === b.dataset.g); $('#gId').value = g.id; $('#gName').value = g.name; $('#gCity').value = g.city || ''; $('#gColor').value = g.color; $('#gMode').value = g.share_mode; $('#gVal').value = g.share_value; });
+  $('#gReset').onclick = () => { $('#gf').reset(); $('#gId').value = ''; };
+  $('#gf').onsubmit = async e => { e.preventDefault(); const row = { name: $('#gName').value.trim(), city: $('#gCity').value.trim() || null, color: $('#gColor').value, share_mode: $('#gMode').value, share_value: +$('#gVal').value || 0 };
+    const id = $('#gId').value; const { error } = id ? await sb.from('gyms').update(row).eq('id', id) : await sb.from('gyms').insert(row);
+    if (error) return toast(err(error), true); toast('Salle enregistrée'); await loadBase(); gyms(); };
+}
+
+// ---------- Inscriptions ----------
+async function inscr() {
+  if (!cur) return dash();
+  const { data, error } = await sb.from('registrations').select('*').eq('event_id', cur.id).order('created_at', { ascending: false });
+  if (error) throw error; const R = data || [];
+  main.innerHTML = evSel() + `<div class="card"><div class="row" style="justify-content:space-between"><h2>Inscriptions <span class="pill">${R.length}</span></h2><button class="ghost" id="csv">Copier en CSV</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Binôme</th><th>Catégorie</th><th>Contact</th><th>Bénévole amené</th><th class="n">Montant</th><th>Statut</th><th></th></tr></thead><tbody>
+  ${R.map(r => `<tr><td><b>${esc(r.first_name)} ${esc(r.last_name)}</b>${r.partner_first_name ? ' &amp; ' + esc(r.partner_first_name) + ' ' + esc(r.partner_last_name || '') : ''}<br><span class="mute">${esc(r.club || '')}</span></td><td>${esc(r.division)}</td><td>${esc(r.email)}<br><span class="mute">${esc(r.phone || '')}</span></td><td>${r.volunteer_first_name ? esc(r.volunteer_first_name + ' ' + (r.volunteer_last_name || '')) : '—'}</td><td class="n">${euros(r.amount_cents)}${r.promo_code ? '<br><span class="mute">' + esc(r.promo_code) + '</span>' : ''}</td><td><span class="pill ${RS[r.status]?.[1] || ''}">${esc(RS[r.status]?.[0] || r.status)}</span></td>
+  <td><div class="row">${['pending', 'paid'].includes(r.status) ? `<button data-ok="${r.id}">Payé · engager</button>` : ''}${r.status === 'pending' ? `<button class="ghost" data-no="${r.id}">Annuler</button>` : ''}</div></td></tr>`).join('') || '<tr><td class="mute">Aucune inscription.</td></tr>'}</tbody></table></div></div>`;
+  $$('[data-ok]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('admin_engage', { p_reg: b.dataset.ok }); if (error) return toast(err(error), true); toast('Binôme engagé, dossard attribué'); inscr(); });
+  $$('[data-no]').forEach(b => b.onclick = async () => { if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Confirmer ?'; return; } const { error } = await sb.from('registrations').update({ status: 'refused' }).eq('id', b.dataset.no); if (error) return toast(err(error), true); inscr(); });
+  $('#csv').onclick = () => copyCsv([['Prénom', 'Nom', 'Binôme', 'E-mail', 'Téléphone', 'Catégorie', 'Club', 'Bénévole amené', 'Code promo', 'Montant €', 'Statut', 'Droit image'], ...R.map(r => [r.first_name, r.last_name, (r.partner_first_name || '') + ' ' + (r.partner_last_name || ''), r.email, r.phone, r.division, r.club, r.volunteer_first_name ? r.volunteer_first_name + ' ' + (r.volunteer_last_name || '') : '', r.promo_code, r.amount_cents / 100, RS[r.status]?.[0], r.image_consent ? 'oui' : 'non'])], 'Inscriptions copiées');
+}
+
+// ---------- Engagés et vagues ----------
+async function engages() {
+  if (!cur) return dash();
+  const [a, h] = await Promise.all([sb.from('athletes').select('*').eq('event_id', cur.id).order('bib'), sb.from('heats').select('*').eq('event_id', cur.id).order('sort')]);
+  const A = a.data || [], H = h.data || [];
+  main.innerHTML = evSel() + `<div class="grid" style="align-items:start"><div class="card"><h2>Vagues</h2>
+  <div class="row"><input id="hName" placeholder="Vague 1" style="flex:1 1 140px"><input id="hTime" type="time" style="width:auto"><button id="hAdd">Ajouter</button></div>
+  <table style="margin-top:10px"><tbody>${H.map(x => `<tr><td><b>${esc(x.name)}</b> <span class="mute">${x.planned_start ? x.planned_start.slice(0, 5) : ''} · ${A.filter(y => y.heat_id === x.id).length} binômes${x.started_at ? ' · lancée' : ''}</span></td><td class="n"><button class="ghost" data-lanes="${x.id}">Lignes</button> <button class="ghost" data-dh="${x.id}">Supprimer</button></td></tr>`).join('') || '<tr><td class="mute">Aucune vague.</td></tr>'}</tbody></table>
+  <p class="mute">« Lignes » numérote les binômes de la vague 1, 2, 3… par dossard.</p>
+  <button class="ghost" id="auto">Répartir automatiquement les binômes sans vague</button></div>
+  <div class="card"><h2>Binômes engagés <span class="pill">${A.length}</span></h2><div class="scroll"><table class="stack"><thead><tr><th class="n">Dossard</th><th>Binôme</th><th>Catégorie</th><th>Vague</th><th>Ligne</th></tr></thead><tbody>
+  ${A.map(x => `<tr><td class="n">${esc(x.bib)}</td><td>${esc(x.name)}</td><td>${esc(x.division)}</td><td><select data-heat="${x.id}" style="width:auto"><option value="">—</option>${H.map(y => `<option value="${y.id}" ${y.id === x.heat_id ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></td><td><input data-lane="${x.id}" type="number" min="1" value="${x.lane ?? ''}" style="width:80px"></td></tr>`).join('') || '<tr><td class="mute">Les binômes apparaissent ici une fois engagés.</td></tr>'}</tbody></table></div></div></div>`;
+  $('#hAdd').onclick = async () => { const n = $('#hName').value.trim(); if (!n) return; const { error } = await sb.from('heats').insert({ event_id: cur.id, name: n, planned_start: $('#hTime').value || null, sort: H.length + 1 }); if (error) return toast(err(error), true); engages(); };
+  $$('[data-dh]').forEach(b => b.onclick = async () => { if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Confirmer ?'; return; } await sb.from('heats').delete().eq('id', b.dataset.dh); engages(); });
+  $$('[data-heat]').forEach(s => s.onchange = async () => { const { error } = await sb.from('athletes').update({ heat_id: s.value || null }).eq('id', s.dataset.heat); if (error) toast(err(error), true); else toast('Vague mise à jour'); });
+  $$('[data-lane]').forEach(i => i.onchange = async () => { const { error } = await sb.from('athletes').update({ lane: num(i.value) }).eq('id', i.dataset.lane); if (error) toast(err(error), true); });
+  $$('[data-lanes]').forEach(b => b.onclick = async () => { const L = A.filter(x => x.heat_id === b.dataset.lanes); if (L.length > cur.lanes) toast(`Attention : ${L.length} binômes pour ${cur.lanes} lignes`, true); for (let i = 0; i < L.length; i++) await sb.from('athletes').update({ lane: i + 1 }).eq('id', L[i].id); engages(); });
+  $('#auto').onclick = async () => { const free = A.filter(x => !x.heat_id); for (const x of free) { const hh = H.find(y => A.filter(z => z.heat_id === y.id).length < cur.lanes); if (!hh) { toast('Plus de place dans les vagues : ajoutez-en une.', true); break; } x.heat_id = hh.id; await sb.from('athletes').update({ heat_id: hh.id }).eq('id', x.id); } engages(); };
+}
+
+// ---------- Bénévoles ----------
+async function benev() {
+  if (!cur) return dash();
+  const { data } = await sb.from('volunteers').select('*').eq('event_id', cur.id).order('last_name'); const V = data || [];
+  main.innerHTML = evSel() + `<div class="card"><div class="row" style="justify-content:space-between"><h2>Bénévoles <span class="pill">${V.length} / ${cur.volunteers_needed}</span></h2><button class="ghost" id="csv">Copier en CSV</button></div>
+  <div class="row" style="margin-bottom:10px">${cur.volunteer_roles.map(r => `<span class="pill">${esc(r)} : ${V.filter(v => v.mission === r).length}</span>`).join('')}</div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Bénévole</th><th>Contact</th><th>Souhaits</th><th>Disponibilités</th><th>Mission</th></tr></thead><tbody>
+  ${V.map(v => `<tr><td><b>${esc(v.first_name)} ${esc(v.last_name)}</b>${v.experienced_judge ? ' <span class="pill ok">juge exp.</span>' : ''}${v.brought_by_registration ? ' <span class="pill">amené par un binôme</span>' : ''}</td><td>${esc(v.email)}<br><span class="mute">${esc(v.phone || '')}</span></td><td>${esc((v.roles || []).join(', '))}</td><td>${esc((v.slots || []).join(', '))}</td><td><select data-mis="${v.id}" style="width:auto"><option value="">À attribuer</option>${cur.volunteer_roles.map(r => `<option ${v.mission === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td class="mute">Aucun bénévole.</td></tr>'}</tbody></table></div></div>`;
+  $$('[data-mis]').forEach(s => s.onchange = async () => { const { error } = await sb.from('volunteers').update({ mission: s.value || null }).eq('id', s.dataset.mis); if (error) toast(err(error), true); else { toast('Mission enregistrée'); benev(); } });
+  $('#csv').onclick = () => copyCsv([['Prénom', 'Nom', 'E-mail', 'Téléphone', 'Souhaits', 'Disponibilités', 'Juge exp.', 'Mission'], ...V.map(v => [v.first_name, v.last_name, v.email, v.phone, (v.roles || []).join(', '), (v.slots || []).join(', '), v.experienced_judge ? 'oui' : 'non', v.mission || ''])], 'Bénévoles copiés');
+}
+
+// ---------- Annonces ----------
+async function annonces() {
+  if (!cur) return dash();
+  const { data } = await sb.from('announcements').select('*').eq('event_id', cur.id).order('created_at', { ascending: false });
+  main.innerHTML = evSel() + `<div class="card"><h2>Annonces</h2><p class="mute" style="margin-top:0">Affichées sur les résultats en direct et en bas de l'écran géant.</p>
+  <div class="row"><input id="nTxt" placeholder="Remise des prix à 13 h 30 devant le rig" style="flex:1 1 260px"><button id="nAdd">Publier</button></div>
+  <table style="margin-top:10px"><tbody>${(data || []).map(n => `<tr><td>${esc(n.body)}</td><td class="n"><button class="ghost" data-dn="${n.id}">Retirer</button></td></tr>`).join('')}</tbody></table></div>`;
+  $('#nAdd').onclick = async () => { const t = $('#nTxt').value.trim(); if (!t) return; const { error } = await sb.from('announcements').insert({ event_id: cur.id, body: t }); if (error) return toast(err(error), true); annonces(); };
+  $$('[data-dn]').forEach(b => b.onclick = async () => { await sb.from('announcements').delete().eq('id', b.dataset.dn); annonces(); });
+}
+
+// ---------- Équipe ----------
+async function equipe() {
+  const { data, error } = await sb.rpc('list_accounts'); if (error) throw error;
+  main.innerHTML = `<div class="card"><h2>Équipe</h2><p class="mute" style="margin-top:0">Pour ajouter un juge : il se connecte une première fois sur <b>juge.html</b> avec son e-mail, puis vous lui donnez le rôle ici.</p>
+  <table class="stack"><tbody>${(data || []).map(u => `<tr><td><b>${esc(u.email)}</b>${u.user_id === me.id ? ' <span class="pill">vous</span>' : ''}</td><td><select data-role="${u.user_id}" style="width:auto" ${u.user_id === me.id ? 'disabled' : ''}><option value="">Aucun accès</option><option value="judge" ${u.role === 'judge' ? 'selected' : ''}>Juge</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrateur</option></select></td></tr>`).join('')}</tbody></table></div>`;
+  $$('[data-role]').forEach(s => s.onchange = async () => { const id = s.dataset.role; const { error } = s.value ? await sb.from('staff').upsert({ user_id: id, role: s.value }) : await sb.from('staff').delete().eq('user_id', id); if (error) toast(err(error), true); else toast('Rôle mis à jour'); });
+}
+start();
+}
+</script>
+</body>
+</html>
