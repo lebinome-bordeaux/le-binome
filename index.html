@@ -69,7 +69,7 @@ async function homePage() {
   const { data, error } = await sb.from('events').select('id,slug,name,event_date,status,format,price_duo_cents,gyms(name,city,color)').neq('status', 'draft').order('event_date');
   if (error) throw error;
   app.innerHTML = `<section class="hero"><div class="wrap"><span class="pill acc">${icon('bolt')} Compétitions hybrides</span><h1 style="margin-top:16px">Venez transpirer en binôme</h1><p class="meta">Force, endurance et metcon, dans des salles près de chez vous. Inscrivez votre équipe, venez donner un coup de main ou suivez les résultats en direct.</p></div></section>
-  <main class="wrap"><h2>Les prochains rendez-vous</h2><div class="grid">${(data || []).map(e => `<a class="evcard" href="#/e/${encodeURIComponent(e.slug)}"><div class="card" style="--c:${/^#[0-9a-f]{6}$/i.test(e.gyms?.color || '') ? e.gyms.color : 'var(--volt)'}">
+  <main class="wrap"><h2 style="margin-top:12px">Les prochains rendez-vous</h2><div class="grid">${(data || []).map(e => `<a class="evcard" href="#/e/${encodeURIComponent(e.slug)}"><div class="card" style="--c:${/^#[0-9a-f]{6}$/i.test(e.gyms?.color || '') ? e.gyms.color : 'var(--volt)'}">
     <span class="pill ${ST[e.status]?.[1] || ''}">${esc(ST[e.status]?.[0] || e.status)}</span><h2>${esc(e.name)}</h2>
     <p class="facts"><span>${icon('calendar')} ${esc(dateFr(e.event_date))}</span><span>${icon('pin')} ${esc(e.gyms?.name || 'Salle à venir')}${e.gyms?.city ? ', ' + esc(e.gyms.city) : ''}</span><span>${icon('ticket')} ${esc(e.format)} · ${euros(e.price_duo_cents)} le binôme</span></p>
     <span class="go">Voir l'événement ${icon('arrow')}</span></div></a>`).join('') || '<p class="mute">Aucun événement ouvert pour le moment. Revenez bientôt !</p>'}</div></main>`;
@@ -83,12 +83,12 @@ async function eventPage(slug) {
   const open = ev.status === 'open';
   const opts = a => a.map(x => `<option>${esc(x)}</option>`).join('');
   app.innerHTML = `<section class="hero"><div class="wrap"><span class="pill acc">${esc(ST[ev.status]?.[0] || '')}</span><h1 style="margin-top:16px">${esc(ev.name)}</h1>
-    <p class="meta"><span>${icon('calendar')} ${esc(dateFr(ev.event_date))}</span><span>${icon('pin')} ${esc(ev.gyms?.name || '')}${ev.gyms?.city ? ', ' + esc(ev.gyms.city) : ''}</span></p>
+    <p class="meta"><span>${icon('calendar')} ${esc(dateFr(ev.event_date))}</span>${ev.gyms?.name ? `<span>${icon('pin')} ${esc(ev.gyms.name)}${ev.gyms.city ? ', ' + esc(ev.gyms.city) : ''}</span>` : ''}</p>
     <p class="row" style="margin-top:22px"><a class="btn" href="#/r/${encodeURIComponent(ev.slug)}">${icon('trophy')} Résultats en direct</a><a class="btn ghost" href="ecran.html?e=${encodeURIComponent(ev.slug)}" target="_blank">${icon('screen')} Écran géant</a></p></div></section>
   <main class="wrap">
     <div class="grid" style="align-items:start">
       <div class="card"><h2>L'événement</h2><p style="white-space:pre-line;margin-top:0">${esc(ev.description || 'Format ' + ev.format + ' : force, endurance et Metcon X, en binôme.')}</p>
-        <p class="price">${euros(ev.price_duo_cents)} <span class="mute" style="font-family:Inter;font-size:16px">par binôme</span></p>
+        <p class="price">${euros(ev.price_duo_cents)} <span class="mute" style="font:700 16px var(--text)">par binôme</span></p>
         ${ev.volunteer_discount_cents ? `<p><b>−${euros(ev.volunteer_discount_cents)}</b> si votre binôme amène un bénévole pour la journée.</p>` : ''}
         <h3>Places restantes</h3><div class="cap">${ev.divisions.map(d => { const n = tk(d), c = ev.capacity_per_division; return `<div><b>${esc(d)}</b><br><span class="mute">${n >= c ? 'Complet' : (c - n) + ' place(s)'}</span><div class="bar"><i style="width:${Math.min(100, n / c * 100)}%"></i></div></div>`; }).join('')}</div>
         <h3>Déroulé d'une vague</h3><p class="mute" style="margin:0">${ev.zones.map(z => esc(z[0]) + ' ' + z[1] + ' min').join(' · ')}</p>
