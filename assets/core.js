@@ -60,7 +60,31 @@ window.LB = (() => {
     ch.subscribe();
     return () => sb.removeChannel(ch);
   }
-  const accent = c => { if (/^#[0-9a-f]{6}$/i.test(c || '')) document.documentElement.style.setProperty('--acc', c); };
+  // Couleur de la salle + couleur de texte lisible dessus
+  const accent = c => {
+    if (!/^#[0-9a-f]{6}$/i.test(c || '')) return;
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    const L = .2126 * r + .7152 * g + .0722 * b;
+    document.documentElement.style.setProperty('--acc', c);
+    document.documentElement.style.setProperty('--on-acc', L > .35 ? '#0f1218' : '#ffffff');
+  };
+  // Pictogrammes au trait arrondi (dessinés pour Le Binôme)
+  const ICONS = {
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>',
+    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/>',
+    trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5a3 3 0 0 0 3 4M17 6h2.5a3 3 0 0 1-3 4M12 14v3.5M8.5 21h7M9.5 17.5h5"/>',
+    megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l8 4.5v-15L7 9H4a1 1 0 0 0-1 1z"/><path d="M18.5 9a4 4 0 0 1 0 6M7 15l1.5 5"/>',
+    arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+    check: '<path d="M4.5 12.5l5 5L19.5 7"/>',
+    ticket: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4V8z"/><path d="M14 6v12" stroke-dasharray="2 2.5"/>',
+    heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+    screen: '<rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
+    bolt: '<path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12l1-8z"/>',
+    euro: '<path d="M17.5 6.5A7 7 0 1 0 17.5 17.5M4 10.5h9M4 13.5h9"/>',
+  };
+  const icon = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
   // ----- Connexion équipe (juges, admin) -----
   async function staffSession() {
@@ -113,5 +137,5 @@ window.LB = (() => {
     };
   }
 
-  return { sb, $, $$, esc, euros, num, fmt, parseTime, dateFr, isDuo, toast, err, strength, mKey, mTxt, board, heatState, metconStart, loadEventData, live, accent, staffSession, sendLoginLink, loginBox, passwordForm, authMsg };
+  return { sb, $, $$, esc, euros, num, fmt, parseTime, dateFr, isDuo, toast, err, strength, mKey, mTxt, board, heatState, metconStart, loadEventData, live, accent, icon, staffSession, sendLoginLink, loginBox, passwordForm, authMsg };
 })();
