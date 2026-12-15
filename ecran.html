@@ -4,28 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Écran géant · Le Binôme</title>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css?v=4">
 <style>
-body{background:#14100e;color:#f7efe9;min-height:100vh}
+body{background:#0f1218;color:#f6f4ee;min-height:100vh}
 .scr{padding:24px clamp(16px,3vw,48px);display:grid;gap:22px}
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;border-bottom:6px solid var(--acc);padding-bottom:14px}
 .head h1{font-size:clamp(34px,5vw,76px);color:var(--acc)}
 .head .sub{font-weight:800;font-size:clamp(16px,1.8vw,26px);opacity:.85}
 .clocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
-.clk{background:#231b18;border-radius:18px;padding:16px 20px;border-left:8px solid var(--acc)}
-.clk .w{font-weight:800;font-size:clamp(16px,1.6vw,22px)}.clk .z{color:var(--acc);font-family:Anton,sans-serif;font-size:clamp(24px,2.6vw,40px)}
-.clk .t{font-family:Anton,sans-serif;font-size:clamp(56px,7vw,110px);line-height:.95;font-variant-numeric:tabular-nums}
+.clk{background:#1b2029;border-radius:18px;padding:16px 20px;border-left:8px solid var(--acc)}
+.clk .w{font-weight:800;font-size:clamp(16px,1.6vw,22px)}.clk .z{color:var(--acc);font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:clamp(24px,2.6vw,40px)}
+.clk .t{font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:clamp(56px,7vw,110px);line-height:.95;font-variant-numeric:tabular-nums}
 .clk .l{opacity:.8;font-weight:700}
 .board{display:grid;gap:8px}
-.r{display:grid;grid-template-columns:3em minmax(0,1fr) repeat(3,minmax(0,7em)) 4.5em;gap:12px;align-items:center;background:#231b18;border-radius:12px;padding:12px 18px;font-size:clamp(15px,1.7vw,26px);animation:in .5s both}
-.r .rk{font-family:Anton,sans-serif;font-size:1.5em;color:var(--acc)}.r .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r .n{text-align:right;font-variant-numeric:tabular-nums}.r .pt{font-family:Anton,sans-serif;font-size:1.3em;text-align:right}
+.r{display:grid;grid-template-columns:3em minmax(0,1fr) repeat(3,minmax(0,7em)) 4.5em;gap:12px;align-items:center;background:#1b2029;border-radius:12px;padding:12px 18px;font-size:clamp(15px,1.7vw,26px);animation:in .5s both}
+.r .rk{font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:1.5em;color:var(--acc)}.r .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r .n{text-align:right;font-variant-numeric:tabular-nums}.r .pt{font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:1.3em;text-align:right}
 .r.h{background:none;font-size:14px;opacity:.7;padding-block:0;animation:none}
 @keyframes in{from{opacity:0;transform:translateY(12px)}}
 .podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:clamp(8px,2vw,30px);max-width:1150px;margin:10px auto 0;min-height:55vh}
 .pod{text-align:center;opacity:0;transform:translateY(40px);transition:all .8s cubic-bezier(.2,.8,.2,1)}.pod.show{opacity:1;transform:none}
 .pod .who{font-weight:800;font-size:clamp(18px,2.6vw,38px);margin-bottom:10px}
-.pod .step{border-radius:16px 16px 0 0;display:flex;justify-content:center;padding-top:12px;font-family:Anton,sans-serif;font-size:clamp(50px,8vw,130px);color:#14100e}
+.pod .step{border-radius:16px 16px 0 0;display:flex;justify-content:center;padding-top:12px;font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:clamp(50px,8vw,130px);color:#0f1218}
 .p1 .step{height:36vh;background:#d9a441}.p2 .step{height:26vh;background:#b9c0c7}.p3 .step{height:19vh;background:#b9784a}
 .news{font-size:clamp(16px,1.8vw,26px);font-weight:800;color:var(--acc)}
 .help{position:fixed;right:12px;bottom:10px;font-size:12px;opacity:.35}
@@ -40,7 +40,7 @@ body{background:#14100e;color:#f7efe9;min-height:100vh}
 </div>
 <div class="help">Espace : podium / révéler · ← → : catégorie · F : plein écran</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
-<script src="assets/core.js?v=3"></script>
+<script src="assets/core.js?v=4"></script>
 <script>
 {
 const { sb, $, esc, fmt, board, mTxt, heatState, loadEventData, live, accent, dateFr } = LB;

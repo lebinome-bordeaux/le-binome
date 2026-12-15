@@ -6,31 +6,39 @@
 <title>Le Binôme · compétitions hybrides en salle</title>
 <meta name="description" content="Inscriptions, bénévolat et résultats en direct des compétitions hybrides Le Binôme.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css?v=4">
 <style>
-.evcard{display:block;text-decoration:none;color:inherit}.evcard .card{height:100%;transition:transform .15s}.evcard:hover .card{transform:translateY(-3px)}
-.evcard h2{font-size:28px}
+.evcard{display:block;text-decoration:none;color:inherit}
+.evcard .card{height:100%;position:relative;overflow:hidden;transition:transform .15s,box-shadow .15s;padding-top:30px}
+.evcard .card::before{content:"";position:absolute;left:0;top:0;right:0;height:10px;background:var(--c,var(--volt))}
+.evcard:hover .card{transform:translateY(-4px);box-shadow:0 20px 40px -18px #0f121866}
+.evcard h2{font-size:30px;margin:12px 0 10px}
+.evcard .go{display:inline-flex;align-items:center;gap:8px;margin-top:16px;font-weight:800}
+.facts{display:grid;gap:6px;margin:0}.facts span{display:flex;align-items:center;gap:10px;font-weight:600}
 .cap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:14px 0}
-.cap div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
-.price{font-family:Anton,sans-serif;font-size:44px;line-height:1}
-.status{border-left:5px solid var(--acc);padding:14px 16px;background:#fff;border-radius:0 14px 14px 0;margin:10px 0}
+.cap div{background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px}
+.price{font-family:var(--disp);font-stretch:118%;font-style:italic;font-weight:900;font-size:56px;line-height:1}
+.status{display:flex;gap:12px;align-items:flex-start;border-left:6px solid var(--acc);padding:14px 18px;background:#fff;border-radius:0 16px 16px 0;margin:12px 0;font-weight:600}
 .res td b{font-size:17px}
-.volbox{background:#fff;border:2px dashed var(--acc);border-radius:16px;padding:14px 16px;margin-top:16px}
+.rk{display:inline-grid;place-items:center;min-width:38px;height:38px;border-radius:12px;background:var(--ink);color:#fff;font-family:var(--disp);font-style:italic;font-weight:900;font-stretch:118%}
+tr:nth-child(1) .rk{background:var(--acc);color:var(--on-acc)}
+.volbox{background:var(--ink);color:#fff;border-radius:18px;padding:16px 18px;margin-top:18px}
+.volbox label{color:#fff}.volbox .mute{color:#ffffffb3}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="logo" href="#/">Le <b>Binôme</b></a>
+  <a class="logo" href="#/"><span class="mark"></span>Le Binôme</a>
   <nav><a href="#/">Événements</a><a href="juge.html">Espace juges</a><a href="admin.html">Organisation</a></nav>
 </div></header>
 <div id="app"><main class="wrap"><p class="mute">Chargement…</p></main></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
-<script src="assets/core.js?v=3"></script>
+<script src="assets/core.js?v=4"></script>
 <script>
 {
-const { sb, $, $$, esc, euros, num, fmt, dateFr, isDuo, toast, err, board, mTxt, loadEventData, live, accent } = LB;
+const { sb, $, $$, esc, euros, num, fmt, dateFr, isDuo, toast, err, board, mTxt, loadEventData, live, accent, icon } = LB;
 const app = $('#app');
 const ST = { open: ['Inscriptions ouvertes', 'ok'], closed: ['Complet / inscriptions fermées', 'warn'], live: ['En cours', 'acc'], done: ['Terminé', ''] };
 const RS = { pending: 'En attente de paiement', paid: 'Payée', validated: 'Validée, vous êtes engagés', refused: 'Annulée', refunded: 'Remboursée' };
@@ -60,10 +68,11 @@ async function getEvent(slug) {
 async function homePage() {
   const { data, error } = await sb.from('events').select('id,slug,name,event_date,status,format,price_duo_cents,gyms(name,city,color)').neq('status', 'draft').order('event_date');
   if (error) throw error;
-  app.innerHTML = `<section class="hero"><div class="wrap"><h1>Compétitions hybrides en binôme</h1><p class="meta">Force, endurance et metcon, dans votre salle. Inscrivez-vous, devenez bénévole, suivez les résultats en direct.</p></div></section>
-  <main class="wrap"><div class="grid">${(data || []).map(e => `<a class="evcard" href="#/e/${encodeURIComponent(e.slug)}"><div class="card" style="border-top:6px solid ${/^#[0-9a-f]{6}$/i.test(e.gyms?.color || '') ? e.gyms.color : 'var(--acc)'}">
-    <span class="pill ${ST[e.status]?.[1] || ''}">${esc(ST[e.status]?.[0] || e.status)}</span><h2 style="margin-top:10px">${esc(e.name)}</h2>
-    <p style="margin:0">${esc(dateFr(e.event_date))}</p><p class="mute" style="margin:4px 0 0">${esc(e.gyms?.name || '')}${e.gyms?.city ? ' · ' + esc(e.gyms.city) : ''} · ${esc(e.format)} · ${euros(e.price_duo_cents)} le binôme</p></div></a>`).join('') || '<p class="mute">Aucun événement ouvert pour le moment. Revenez bientôt !</p>'}</div></main>`;
+  app.innerHTML = `<section class="hero"><div class="wrap"><span class="pill acc">${icon('bolt')} Compétitions hybrides</span><h1 style="margin-top:16px">Venez transpirer en binôme</h1><p class="meta">Force, endurance et metcon, dans des salles près de chez vous. Inscrivez votre équipe, venez donner un coup de main ou suivez les résultats en direct.</p></div></section>
+  <main class="wrap"><h2>Les prochains rendez-vous</h2><div class="grid">${(data || []).map(e => `<a class="evcard" href="#/e/${encodeURIComponent(e.slug)}"><div class="card" style="--c:${/^#[0-9a-f]{6}$/i.test(e.gyms?.color || '') ? e.gyms.color : 'var(--volt)'}">
+    <span class="pill ${ST[e.status]?.[1] || ''}">${esc(ST[e.status]?.[0] || e.status)}</span><h2>${esc(e.name)}</h2>
+    <p class="facts"><span>${icon('calendar')} ${esc(dateFr(e.event_date))}</span><span>${icon('pin')} ${esc(e.gyms?.name || 'Salle à venir')}${e.gyms?.city ? ', ' + esc(e.gyms.city) : ''}</span><span>${icon('ticket')} ${esc(e.format)} · ${euros(e.price_duo_cents)} le binôme</span></p>
+    <span class="go">Voir l'événement ${icon('arrow')}</span></div></a>`).join('') || '<p class="mute">Aucun événement ouvert pour le moment. Revenez bientôt !</p>'}</div></main>`;
 }
 
 // ---------- Page événement ----------
@@ -73,9 +82,9 @@ async function eventPage(slug) {
   const tk = d => (taken || []).find(t => t.division === d)?.taken || 0;
   const open = ev.status === 'open';
   const opts = a => a.map(x => `<option>${esc(x)}</option>`).join('');
-  app.innerHTML = `<section class="hero"><div class="wrap"><span class="pill" style="background:#ffffff2e;color:#fff">${esc(ST[ev.status]?.[0] || '')}</span><h1 style="margin-top:12px">${esc(ev.name)}</h1>
-    <p class="meta">${esc(dateFr(ev.event_date))} · ${esc(ev.gyms?.name || '')}${ev.gyms?.city ? ', ' + esc(ev.gyms.city) : ''}</p>
-    <p class="row" style="margin-top:16px"><a class="btn" style="background:#fff;color:var(--ink);border-color:#fff" href="#/r/${encodeURIComponent(ev.slug)}">Résultats en direct</a><a class="btn ghost" style="color:#fff;border-color:#fff" href="ecran.html?e=${encodeURIComponent(ev.slug)}" target="_blank">Écran géant</a></p></div></section>
+  app.innerHTML = `<section class="hero"><div class="wrap"><span class="pill acc">${esc(ST[ev.status]?.[0] || '')}</span><h1 style="margin-top:16px">${esc(ev.name)}</h1>
+    <p class="meta"><span>${icon('calendar')} ${esc(dateFr(ev.event_date))}</span><span>${icon('pin')} ${esc(ev.gyms?.name || '')}${ev.gyms?.city ? ', ' + esc(ev.gyms.city) : ''}</span></p>
+    <p class="row" style="margin-top:22px"><a class="btn" href="#/r/${encodeURIComponent(ev.slug)}">${icon('trophy')} Résultats en direct</a><a class="btn ghost" href="ecran.html?e=${encodeURIComponent(ev.slug)}" target="_blank">${icon('screen')} Écran géant</a></p></div></section>
   <main class="wrap">
     <div class="grid" style="align-items:start">
       <div class="card"><h2>L'événement</h2><p style="white-space:pre-line;margin-top:0">${esc(ev.description || 'Format ' + ev.format + ' : force, endurance et Metcon X, en binôme.')}</p>
@@ -85,7 +94,7 @@ async function eventPage(slug) {
         <h3>Déroulé d'une vague</h3><p class="mute" style="margin:0">${ev.zones.map(z => esc(z[0]) + ' ' + z[1] + ' min').join(' · ')}</p>
       </div>
       <div class="card">
-        <div class="tabs"><button id="tA">Inscrire mon binôme</button><button class="ghost" id="tV">Devenir bénévole</button></div>
+        <div class="tabs"><button id="tA">${icon('users')} Inscrire mon binôme</button><button class="ghost" id="tV">${icon('heart')} Devenir bénévole</button></div>
         <form id="fA" ${open ? '' : 'class="hide"'}>
           <div class="g2">
             <div><label for="fFirst">Votre prénom</label><input id="fFirst" required autocomplete="given-name"></div>
@@ -104,7 +113,7 @@ async function eventPage(slug) {
           <label class="chk" style="margin-top:16px"><input type="checkbox" id="fWaiver" required> Nous avons lu le règlement et les standards de mouvement, et acceptons la décharge de responsabilité de l'organisateur.</label>
           <label class="chk"><input type="checkbox" id="fHealth" required> Nous certifions être aptes à la pratique sportive intensive.</label>
           <label class="chk"><input type="checkbox" id="fImg"> Nous acceptons d'être photographiés et filmés pendant l'événement.</label>
-          <div class="row" style="margin-top:16px"><button type="submit" id="fGo">Valider l'inscription</button><b id="fTotal"></b></div>
+          <div class="row" style="margin-top:16px"><button type="submit" id="fGo" class="acc">Valider l'inscription ${icon('arrow')}</button><b id="fTotal"></b></div>
           <p class="mute">${ev.payment_mode === 'stripe' ? 'Paiement sécurisé par carte à l\'étape suivante.' : 'Les modalités de paiement s\'affichent après l\'inscription.'}</p>
         </form>
         ${open ? '' : '<p id="closedMsg"><b>Les inscriptions athlètes ne sont pas ouvertes.</b></p>'}
@@ -117,7 +126,7 @@ async function eventPage(slug) {
           <label>Missions souhaitées</label><div class="row">${ev.volunteer_roles.map(r => `<label class="chk" style="margin:0 10px 4px 0"><input type="checkbox" name="vr" value="${esc(r)}"> ${esc(r)}</label>`).join('')}</div>
           <label>Disponibilités</label><div class="row">${ev.volunteer_slots.map(r => `<label class="chk" style="margin:0 10px 4px 0"><input type="checkbox" name="vs" value="${esc(r)}"> ${esc(r)}</label>`).join('')}</div>
           <label class="chk" style="margin-top:12px"><input type="checkbox" id="vJudge"> J'ai déjà jugé une compétition (ou je suis coach)</label>
-          <div class="row" style="margin-top:16px"><button type="submit">Je m'inscris comme bénévole</button></div>
+          <div class="row" style="margin-top:16px"><button type="submit" class="acc">Je m'inscris comme bénévole ${icon('arrow')}</button></div>
           <div id="vDone"></div>
         </form>
       </div>
@@ -163,8 +172,8 @@ async function statusPage(id) {
   const { data, error } = await sb.rpc('registration_status', { p_id: id });
   if (error) throw error; const r = data?.[0]; if (!r) throw new Error('Inscription introuvable.');
   const link = location.href;
-  app.innerHTML = `<main class="wrap" style="max-width:760px"><div class="card"><p class="mute" style="margin:0">${esc(r.event_name)}</p><h1 style="font-size:44px;margin:6px 0 10px">Merci ${esc(r.first_name)}${r.partner_first_name ? ' et ' + esc(r.partner_first_name) : ''} !</h1>
-    <div class="status"><b>${esc(RS[r.status] || r.status)}</b><br>${esc(r.division)} · ${euros(r.amount_cents)}${r.volunteer_first_name ? ' · bénévole : ' + esc(r.volunteer_first_name) : ''}</div>
+  app.innerHTML = `<main class="wrap" style="max-width:760px"><div class="card"><p class="mute" style="margin:0">${esc(r.event_name)}</p><h1 style="font-size:clamp(34px,5vw,52px);margin:8px 0 12px">Merci ${esc(r.first_name)}${r.partner_first_name ? ' et ' + esc(r.partner_first_name) : ''} !</h1>
+    <div class="status">${icon(r.status === 'validated' ? 'check' : 'timer')}<span><b>${esc(RS[r.status] || r.status)}</b><br>${esc(r.division)} · ${euros(r.amount_cents)}${r.volunteer_first_name ? ' · bénévole : ' + esc(r.volunteer_first_name) : ''}</span></div>
     ${r.bib ? `<div class="kpis" style="margin:14px 0"><div><span class="mute">Dossard</span><b>${esc(r.bib)}</b></div><div><span class="mute">Vague</span><b>${esc(r.heat || 'à venir')}</b></div><div><span class="mute">Départ</span><b>${r.planned_start ? esc(r.planned_start.slice(0, 5).replace(':', ' h ')) : '—'}</b></div><div><span class="mute">Ligne</span><b>${esc(r.lane || '—')}</b></div></div>` : ''}
     ${r.status === 'pending' && r.payment_mode === 'manual' ? `<h3>Pour régler votre inscription</h3><p style="white-space:pre-line">${esc(r.payment_info || 'L\'organisation vous contacte par e-mail pour le paiement.')}</p>` : ''}
     <h3>Gardez ce lien</h3><p class="mute" style="margin:0">Il vous permet de revenir voir votre statut, votre vague et votre ligne.</p>
@@ -181,11 +190,11 @@ async function resultsPage(slug) {
     const used = ev.divisions.filter(d => D.athletes.some(a => a.division === d));
     if (!used.includes(cur)) cur = used[0];
     const rows = cur ? board(D.athletes, D.scores, cur) : [];
-    app.innerHTML = `<section class="hero" style="padding:24px 0"><div class="wrap"><h1 style="font-size:44px">${esc(ev.name)}</h1><p class="meta">Résultats en direct · ${esc(dateFr(ev.event_date))}</p></div></section>
-    <main class="wrap">${D.news[0] ? `<p class="status">📣 ${esc(D.news[0].body)}</p>` : ''}
+    app.innerHTML = `<section class="hero" style="padding:34px 0 38px"><div class="wrap"><span class="pill acc">${icon('trophy')} Résultats en direct</span><h1 style="font-size:clamp(34px,5vw,56px);margin-top:12px">${esc(ev.name)}</h1><p class="meta"><span>${icon('calendar')} ${esc(dateFr(ev.event_date))}</span></p></div></section>
+    <main class="wrap">${D.news[0] ? `<p class="status">${icon('megaphone')} <span>${esc(D.news[0].body)}</span></p>` : ''}
       <div class="tabs">${used.map(d => `<button class="${d === cur ? '' : 'ghost'}" data-d="${esc(d)}">${esc(d)}</button>`).join('') || '<p class="mute">Les engagés apparaîtront ici.</p>'}</div>
       ${cur ? `<div class="card scroll" style="padding:6px 12px"><table class="res"><thead><tr><th class="n">Rang</th><th>Binôme</th><th class="n">Force</th><th class="n">Endurance</th><th class="n">Metcon X</th><th class="n">Points</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td class="n"><b>${r.any ? r.rank : '—'}</b></td><td><b>${esc(r.a.name)}</b> <span class="mute">#${esc(r.a.bib)}</span>${r.any && !r.s?.validated ? ' <span class="pill warn">provisoire</span>' : ''}</td><td class="n">${r.str != null ? r.str + ' kg' : '—'}</td><td class="n">${r.ski != null ? r.ski + ' m' : '—'}</td><td class="n">${esc(mTxt(r.s))}</td><td class="n"><b>${r.any ? r.pts : '—'}</b></td></tr>`).join('')}</tbody></table></div>
+      ${rows.map(r => `<tr><td class="n"><span class="rk">${r.any ? r.rank : '–'}</span></td><td><b>${esc(r.a.name)}</b> <span class="mute">#${esc(r.a.bib)}</span>${r.any && !r.s?.validated ? ' <span class="pill warn">provisoire</span>' : ''}</td><td class="n">${r.str != null ? r.str + ' kg' : '—'}</td><td class="n">${r.ski != null ? r.ski + ' m' : '—'}</td><td class="n">${esc(mTxt(r.s))}</td><td class="n"><b>${r.any ? r.pts : '—'}</b></td></tr>`).join('')}</tbody></table></div>
       <p class="mute">Chaque épreuve rapporte des points selon la place (1er = 1 point). Le total le plus faible gagne ; égalité départagée au Metcon X.</p>` : ''}</main>`;
     $$('[data-d]').forEach(b => b.onclick = () => { cur = b.dataset.d; draw(); });
   };

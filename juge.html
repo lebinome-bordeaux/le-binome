@@ -6,25 +6,25 @@
 <meta name="theme-color" content="#17130f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Juges · Le Binôme</title>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css?v=4">
 <style>
 .clock{background:var(--ink);color:#fff;border-radius:20px;padding:20px;display:grid;gap:6px}
-.clock .z{font-family:Anton,sans-serif;font-size:clamp(28px,6vw,52px);color:var(--acc)}
-.clock .t{font-family:Anton,sans-serif;font-size:clamp(64px,17vw,150px);line-height:.95;font-variant-numeric:tabular-nums}
+.clock .z{font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:clamp(28px,6vw,52px);color:var(--acc)}
+.clock .t{font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:clamp(64px,17vw,150px);line-height:.95;font-variant-numeric:tabular-nums}
 .fin{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px;margin-top:14px}
 .fin .a{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff;display:grid;gap:6px}
-.fin .tt{font-family:Anton,sans-serif;font-size:28px;color:var(--ok)}
+.fin .tt{font-family:var(--disp);font-style:italic;font-stretch:118%;font-weight:900;font-size:28px;color:var(--ok)}
 .list button{width:100%;justify-content:flex-start;margin-bottom:6px}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="logo" href="index.html">Le <b>Binôme</b></a><span class="pill" style="background:#ffffff22;color:#fff">Juges</span>
+<header class="top"><div class="wrap"><a class="logo" href="index.html"><span class="mark"></span>Le Binôme</a><span class="pill acc">Juges</span>
   <nav id="nav" class="hide"><a href="#chrono" data-t="chrono">Chrono</a><a href="#saisie" data-t="saisie">Saisie</a><a href="#accueil" data-t="accueil">Accueil</a><a href="#mdp" data-t="mdp">Mot de passe</a><a href="#" id="out">Déconnexion</a></nav></div></header>
 <main class="wrap" id="main"><p class="mute">Chargement…</p></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
-<script src="assets/core.js?v=3"></script>
+<script src="assets/core.js?v=4"></script>
 <script>
 {
 const { sb, $, $$, esc, fmt, num, parseTime, toast, err, strength, mKey, mTxt, heatState, metconStart, staffSession, accent, loginBox, passwordForm } = LB;
